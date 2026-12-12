@@ -1,0 +1,5 @@
+title: "Qif Lean compiler"
+status: "active"
+topics: ["quantum-computing", "programming-languages", "formal-verification", "compilers", "lean4"]
+source: "."
+remote: "git@github.com:kengohirata/Qif-compiler.git"
