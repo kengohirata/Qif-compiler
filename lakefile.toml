@@ -1,6 +1,6 @@
 name = "qif"
 version = "0.2.0"
-defaultTargets = ["Qif", "QifProof", "smoke"]
+defaultTargets = ["Qif", "QifProof", "smoke", "qifc"]
 
 [[lean_lib]]
 name = "Qif"
@@ -11,3 +11,7 @@ name = "QifProof"
 [[lean_exe]]
 name = "smoke"
 root = "Main"
+
+[[lean_exe]]
+name = "qifc"
+root = "Cli"

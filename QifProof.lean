@@ -24,7 +24,12 @@ import QifProof.Compile.Mux
 import QifProof.Compile.Cut
 import QifProof.Compile.Sound
 import QifProof.Compile.Adequacy
+import QifProof.Circuit.Lower
+import QifProof.Causal.Headline
 import QifProof.Test.Regression
 import QifProof.Test.Switch
 import QifProof.Test.SwitchAdequacy
+import QifProof.Test.Lower
+import QifProof.Test.MachineExample
+import QifProof.Test.Frontend
 import QifProof.Audit

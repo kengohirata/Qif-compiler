@@ -1,0 +1,14 @@
+-- The SWITCH of examples/switch.qif written with the ASCII alternatives
+-- (\ or fun for λ, * for ⊗, <| for ◁, -o for ⊸, |1> for |1⟩).
+def Dz : Q -o Q = \u. if meas u then |1> else X |1>
+def Dx : Q -o Q = fun u => let d = Dz in H (d (H u))
+
+def main : Q * Q -o Q * Q = fun (c * x) =>
+  let f = Dz in
+  let g = Dx in
+  embed {
+    let h <| q =
+      qif c then (\y. g (f y)) else (\y. f (g y))
+    in (h x <| q)
+    |> await
+  }

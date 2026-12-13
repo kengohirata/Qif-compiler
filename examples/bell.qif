@@ -1,0 +1,2 @@
+-- A Bell pair, prepared purely inside Q-mode (|0⟩ is inj 1 2 (cast ()) there).
+def main : Q ⊗ Q = embed { CX (H |0⟩ ⊗ |0⟩) }

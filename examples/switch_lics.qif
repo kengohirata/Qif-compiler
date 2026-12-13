@@ -1,0 +1,15 @@
+#dialect lics
+-- The SWITCH of examples/switch.qif in the LICS dialect: `then` is arm 0 (control |0⟩),
+-- so the two branches are written in the other order.  Same derivation as switch.qif.
+def Dz = λu. if meas u then |1⟩ else X |1⟩
+def Dx = λu. let d = Dz in H (d (H u))
+
+def main = λ(c ⊗ x).
+  let f = Dz in
+  let g = Dx in
+  embed {
+    let h ◁ q =
+      qif c then (λy. f (g y)) else (λy. g (f y))
+    in (h x ◁ q)
+    |> await
+  }

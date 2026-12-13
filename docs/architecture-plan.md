@@ -8,17 +8,20 @@ without re-deciding these points. A phase may refine a Lean signature for elabor
 reasons (argument order, implicitness, universe), but it must not change the meaning
 of a definition or a theorem statement without updating this file first.
 
-**概要（日本語）**　ツールチェーンを Lean 4.36.0 に上げ、macOS 27 で `lake exe smoke` が
-dyld で停止する問題を解消した（§1）。スカラーは ℚ(ζ₈) を有理数四成分で表し、
-`Lean.Grind.CommRing` の実例を与えて `grind` で環の等式を、`decide +kernel` で小さな
-行列の等式を証明する（§3）。文脈は `++` ではなく分割証拠 `Split` で添字付ける。
-`++` 添字では mux への適用押し込みの依存パターン照合が失敗することを Lean 4.36 で
-確認した（§5, 付録 A）。回路は `mux` を基本構成子に持つ型付き中間表現とし、
-qubit 列への低水準化は別パスで証明する（§6）。負ポート閉鎖の正当性は
-`qif-machine.tex` の Lemma 1–3 に従い、因果意味論はトレースを破棄とする線形（アフィン）
-版で形式化する。最大の危険箇所なので、閉鎖の合法性を明示的仮定として持つ条件付き
-定理を先に完成させ、一階 cut のみの導出では無条件にする（§9）。SWITCH 統合試験は
-単純化後に一階 cut のみになるため、この段階で完全に検証される。
+**Summary.** The toolchain is raised to Lean 4.36.0, which fixes the dyld failure of
+`lake exe smoke` on macOS 27 (§1). Scalars live in ℚ(ζ₈), represented by four rational
+components; an instance of `Lean.Grind.CommRing` lets `grind` prove ring equalities, and
+`decide +kernel` proves small matrix equalities (§3). Contexts are indexed by split
+evidence `Split` rather than by `++`: with `++` indices, the dependent pattern matching
+needed to push an application into a `mux` fails, as confirmed on Lean 4.36 (§5,
+Appendix A). Circuits form a typed intermediate representation with `mux` as a primitive
+constructor, and lowering to qubit lists is a separate, separately proved pass (§6).
+Correctness of negative-port closure follows Lemmas 1–3 of `qif-machine.tex`, and the
+causal semantics is formalised in its linear (affine) version, with trace as discard.
+Because this is the riskiest part, conditional theorems that take closure legality as an
+explicit hypothesis are completed first, and they are made unconditional for derivations
+whose cuts are all first-order (§9). The SWITCH integration test has only first-order
+cuts after simplification, so it is fully verified at this stage.
 
 ---
 

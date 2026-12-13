@@ -1,0 +1,2 @@
+-- PrematureAwait: the left component of qif c then X else I has type Q ⊸ Q (not first-order).
+def main = λc. embed { await (qif c then X else I) }

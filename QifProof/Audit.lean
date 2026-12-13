@@ -10,6 +10,11 @@ import QifProof.Semantics.Simplify
 import QifProof.Compile.Sound
 import QifProof.Compile.Adequacy
 import QifProof.Test.SwitchAdequacy
+import QifProof.Circuit.Lower
+import QifProof.Test.Lower
+import QifProof.Test.MachineExample
+import QifProof.Test.Frontend
+import QifProof.Causal.Headline
 
 /-!
 # Axiom audit
@@ -495,3 +500,243 @@ ever changes.
 /-- info: 'Qif.Examples.SwitchAdequacy.switch_adequacy' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Qif.Examples.SwitchAdequacy.switch_adequacy
+
+/-! ## Flat qubit lowering (T5) -/
+
+/-- info: 'Qif.lower_run' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.lower_run
+
+/-- info: 'Qif.lower_layout' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.lower_layout
+
+/-- info: 'Qif.lower_denote' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.lower_denote
+
+/-- info: 'Qif.lower_denote_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.lower_denote_eq
+
+/-- info: 'Qif.denote_eq_of_sameLowering' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.denote_eq_of_sameLowering
+
+/-- info: 'Qif.muxXHFlat_denote' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.muxXHFlat_denote
+
+/-- info: 'Qif.closeHFlat_denote' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.closeHFlat_denote
+
+/-- info: 'Qif.Examples.LowerTest.switchSimp_lower' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.Examples.LowerTest.switchSimp_lower
+
+/-- info: 'Qif.Examples.LowerTest.switchRaw_lower' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.Examples.LowerTest.switchRaw_lower
+
+/-! ## The worked example of `docs/qif-machine.tex` §8 -/
+
+/-- info: 'Qif.Examples.MachineExample.betaT_closures' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Qif.Examples.MachineExample.betaT_closures
+
+/-- info: 'Qif.Examples.MachineExample.betaT_work' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.Examples.MachineExample.betaT_work
+
+/-- info: 'Qif.Examples.MachineExample.betaT_full' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.Examples.MachineExample.betaT_full
+
+/-- info: 'Qif.Examples.MachineExample.closeFirst_stages' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.Examples.MachineExample.closeFirst_stages
+
+/-- info: 'Qif.Examples.MachineExample.stages_total' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.Examples.MachineExample.stages_total
+
+/-! ## Surface language: parsed SWITCH and rejected programs -/
+
+/-- info: 'Qif.Frontend.Test.switch_type' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Qif.Frontend.Test.switch_type
+
+/-- info: 'Qif.Frontend.Test.switch_closures' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.Frontend.Test.switch_closures
+
+/-- info: 'Qif.Frontend.Test.switch_simp_choi' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.Frontend.Test.switch_simp_choi
+
+/-- info: 'Qif.Frontend.Test.switch_simp_clean' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.Frontend.Test.switch_simp_clean
+
+/-- info: 'Qif.Frontend.Test.switch_simp_plus' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.Frontend.Test.switch_simp_plus
+
+/-- info: 'Qif.Frontend.Test.switch_raw_eq_simp' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.Frontend.Test.switch_raw_eq_simp
+
+/-- info: 'Qif.Frontend.Test.switch_raw_choi' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.Frontend.Test.switch_raw_choi
+
+/-- info: 'Qif.Frontend.Test.switch_raw_clean' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.Frontend.Test.switch_raw_clean
+
+/-- info: 'Qif.Frontend.Test.switch_raw_plus' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.Frontend.Test.switch_raw_plus
+
+/-- info: 'Qif.Frontend.Test.switch_elabProgram_ok' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Qif.Frontend.Test.switch_elabProgram_ok
+
+/-- info: 'Qif.Frontend.Test.dialect_lics_new_mirror' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Qif.Frontend.Test.dialect_lics_new_mirror
+
+/-- info: 'Qif.Frontend.Test.dialect_lics_new_differ' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Qif.Frontend.Test.dialect_lics_new_differ
+
+/-- info: 'Qif.Frontend.Test.choose_gate_choi' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.Frontend.Test.choose_gate_choi
+
+/-- info: 'Qif.Frontend.Test.qcqc_choose_choi' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.Frontend.Test.qcqc_choose_choi
+
+/-- info: 'Qif.Frontend.Test.reject_premature_await' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Qif.Frontend.Test.reject_premature_await
+
+/-- info: 'Qif.Frontend.Test.reject_premature_expose' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Qif.Frontend.Test.reject_premature_expose
+
+/-- info: 'Qif.Frontend.Test.reject_branch_mismatch' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Qif.Frontend.Test.reject_branch_mismatch
+
+/-- info: 'Qif.Frontend.Test.reject_unused' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Qif.Frontend.Test.reject_unused
+
+/-- info: 'Qif.Frontend.Test.reject_duplicate' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Qif.Frontend.Test.reject_duplicate
+
+/-- info: 'Qif.Frontend.Test.reject_bool_in_embed' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Qif.Frontend.Test.reject_bool_in_embed
+
+/-- info: 'Qif.Frontend.Test.reject_meas_in_embed' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Qif.Frontend.Test.reject_meas_in_embed
+
+/-- info: 'Qif.Frontend.Test.reject_higher_order_cif' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Qif.Frontend.Test.reject_higher_order_cif
+
+/-- info: 'Qif.Frontend.Test.reject_seq_binder' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Qif.Frontend.Test.reject_seq_binder
+
+/-- info: 'Qif.Frontend.Test.reject_qcqc_higher_order' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Qif.Frontend.Test.reject_qcqc_higher_order
+
+/-- info: 'Qif.Frontend.Test.reject_unbound' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Qif.Frontend.Test.reject_unbound
+
+/-- info: 'Qif.Frontend.Test.reject_type_mismatch' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Qif.Frontend.Test.reject_type_mismatch
+
+/-- info: 'Qif.Frontend.Test.reject_parse_error' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Qif.Frontend.Test.reject_parse_error
+
+/-- info: 'Qif.Frontend.Test.elabProgram_rejects' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Qif.Frontend.Test.elabProgram_rejects
+
+/-! ## Lemma 2 and the causal objects of types (T9) -/
+
+/-- info: 'Qif.Caus.leafSt_st' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.Caus.leafSt_st
+
+/-- info: 'Qif.Caus.leafTe_te' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.Caus.leafTe_te
+
+/-- info: 'Qif.Caus.chanSt_st' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.Caus.chanSt_st
+
+/-- info: 'Qif.Caus.chanTe_te' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.Caus.chanTe_te
+
+/-! ## Causality of every rule, loops through trace-preserving kernels (T10/T11) -/
+
+/-- info: 'Qif.Caus.loopTP_cut' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.Caus.loopTP_cut
+
+/-- info: 'Qif.Caus.causC_ofCut' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.Caus.causC_ofCut
+
+/-- info: 'Qif.closesLegal_of_loopTP' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.closesLegal_of_loopTP
+
+/-- info: 'Qif.Caus.fundamental' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.Caus.fundamental
+
+/-! ## Headline theorems: unconditional compile soundness and adequacy -/
+
+/-- info: 'Qif.linksLegal_all' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.linksLegal_all
+
+/-- info: 'Qif.compile_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.compile_spec
+
+/-- info: 'Qif.compile_denote' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.compile_denote
+
+/-- info: 'Qif.compile_apply_ket0'' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.compile_apply_ket0'
+
+/-- info: 'Qif.compile_simplify_denote' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.compile_simplify_denote
+
+/-- info: 'Qif.adequacy' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.adequacy
+
+/-- info: 'Qif.adequacy_simplify' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.adequacy_simplify

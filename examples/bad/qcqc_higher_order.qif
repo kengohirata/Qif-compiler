@@ -1,0 +1,3 @@
+#dialect qcqc
+-- DialectError: the QC-QC arXiv paper's qif is first-order; here the branches are Q ⊸ Q.
+def main = λc. embed { qif c then X else H }

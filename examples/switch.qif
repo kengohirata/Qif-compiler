@@ -1,0 +1,12 @@
+def Dz = λu. if meas u then |1⟩ else X |1⟩
+def Dx = λu. let d = Dz in H (d (H u))
+
+def main = λ(c ⊗ x).
+  let f = Dz in
+  let g = Dx in
+  embed {
+    let h ◁ q =
+      qif c then (λy. g (f y)) else (λy. f (g y))
+    in (h x ◁ q)
+    |> await
+  }

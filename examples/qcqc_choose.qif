@@ -1,0 +1,4 @@
+#dialect qcqc
+-- A first-order qif in the dialect of the QC-QC arXiv paper: the result is 2 ⊗ P
+-- (control first), elaborated as swap (await (mux c (H x) (X x))).
+def main = λ(c ⊗ x). embed { qif c then X x else H x }

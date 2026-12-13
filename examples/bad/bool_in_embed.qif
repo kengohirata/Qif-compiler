@@ -1,0 +1,2 @@
+-- BoolInQMode: the measurement outcome b : Bool cannot enter Q-mode.
+def main = λu. let b = meas u in embed { b }

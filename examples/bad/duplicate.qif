@@ -1,0 +1,2 @@
+-- LinearDuplicate: x is used twice (no cloning).
+def main = λx. embed { CX (x ⊗ x) }

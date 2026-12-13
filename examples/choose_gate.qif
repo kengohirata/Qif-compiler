@@ -1,0 +1,3 @@
+-- Coherently choose a gate: control |1⟩ applies X (then), control |0⟩ applies H (else).
+-- Input (c, x), output (target, control).
+def main = λ(c ⊗ x). embed { let h ◁ q = qif c then X else H in (h x ◁ q) |> await }

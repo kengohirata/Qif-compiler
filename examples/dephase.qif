@@ -1,0 +1,2 @@
+-- The Z-dephaser: measure and re-prepare (classical if on the outcome).
+def main = λu. if meas u then |1⟩ else |0⟩

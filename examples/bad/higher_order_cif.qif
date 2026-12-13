@@ -1,0 +1,2 @@
+-- HigherOrderCif: a classical if must have a first-order result (here Q ⊸ Q).
+def main = λu. if meas u then X else H

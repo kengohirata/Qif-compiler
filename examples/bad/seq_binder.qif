@@ -1,0 +1,2 @@
+-- SeqBinderMisuse: q (right of ◁) is used in the left component of the body.
+def main = λc. embed { let h ◁ q = qif c then X else H in (q ◁ h) }

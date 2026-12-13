@@ -1,10 +1,14 @@
-# 高階の量子制御と測定を組み合わせるコンパイラ
+# A Compiler Combining Higher-Order Quantum Control and Measurement
 
-設計案 v0.1　｜　対象は Hirata–Tsukada の [arXiv:2607.15926v1](https://arxiv.org/abs/2607.15926v1) と QC-QC の arXiv 論文 *A Physically-Realisable Quantum Programming Language with Quantum-Controlled Quantum Channels*。
+Design draft v0.1 | Targets Hirata–Tsukada, [arXiv:2607.15926v1](https://arxiv.org/abs/2607.15926v1), and the QC-QC arXiv paper *A Physically-Realisable Quantum Programming Language with Quantum-Controlled Quantum Channels*.
 
-## 1　最初に動かすプログラム
+> This is the original design note. The Lean implementation follows it closely; the
+> authoritative descriptions of what was actually built are the
+> [English manual](manual.md) and the [architecture plan](architecture-plan.md).
 
-測定を含む二つのチャネルを外で束縛し、量子条件分岐で「どちらの順に使うか」を表す関数を返す。引数を与えてから制御ビットを取り出す。下は提案する表面構文で、`embed` は Q から C への埋め込みを明示している。
+## 1 The first program to run
+
+Two channels containing measurements are bound outside, and a quantum conditional returns a function expressing *in which order to use them*. The argument is supplied first, and only then is the control bit extracted. Below is the proposed surface syntax; `embed` marks the embedding of Q into C explicitly.
 
 ~~~text
 def Dz = λu. if meas u then |1⟩ else X |1⟩
@@ -21,25 +25,25 @@ def main = λ(c ⊗ x).
   }
 ~~~
 
-ここで `|> await` は let-seq 全体に作用する。入力の順は制御、標的、出力の順は標的、制御。Dz は Z 基底での完全脱位相、Dx は X 基底での完全脱位相。変数 f と g はチャネルを表すが、型はどちらも `Q ⊸ Q` である。main で f と g をそれぞれ一度実体化する。Dx 内の Dz は f と別のインスタンスになる。二つの枝が同じ線形束縛を使うことが重要になる。
+Here `|> await` acts on the whole let-seq. The inputs are ordered control, target; the outputs are ordered target, control. Dz is complete dephasing in the Z basis and Dx is complete dephasing in the X basis. The variables f and g denote channels, yet both have type `Q ⊸ Q`. `main` instantiates f and g exactly once each; the Dz inside Dx is a different instance from f. What matters is that the two branches use the *same* linear bindings.
 
-## 2　表面言語と型検査
+## 2 Surface language and type checking
 
-最初の版では、二つの言語の埋め込みを別々にテストできる範囲を採る。判断の添字 Q と C は検査モードを表す。
+The first version adopts a scope in which the embeddings of the two languages can be tested separately. The subscripts Q and C on judgements denote the checking mode.
 
 ~~~text
 P ::= d | I | P ⊗ P | P ◁ P | P ⊸ P
 A ::= P | Bool | A ⊗ A | A ⊸ A
 Q ::= 2
-FO(A)  =  A に ⊸ が現れない
+FO(A)  =  no ⊸ occurs in A
 ~~~
 
-- **Q モード**　`Δ ⊢Q M : P`。LICS の純粋言語が使える。測定、Bool、global 定義の直接参照は含めない。LICS の inj は純粋な埋め込みとして保持する。
-- **C モード**　`Γ ; Δ ⊢C M : A`。Γ は再利用可能な閉定義、Δ は線形。測定、古典 if、global の実体化と Q 項の埋め込みを許す。古典 if の結果は一階のままにする。
-- **モード間の接続**　C で得た値を線形変数に束縛し、型が P なら Q で使える。P は Bool が現れないことを表す。束縛されたチャネルの実装が unitary であることは要求しない。Q の構造規則を C から使いたいときも一度変数に束縛して埋め込む。
-- **初版の範囲**　一般の Bool を含む seq 型、再帰、abort、未知のデバイスへの一回限りの問い合わせは別の拡張とする。元の純粋言語と arXiv 論文の停止する基本言語を両方収容するのにこれらは必要ない。
+- **Q mode.** `Δ ⊢Q M : P`. The pure language of the LICS paper is available. Measurements, Bool and direct references to global definitions are excluded. The LICS `inj` is kept as a pure embedding.
+- **C mode.** `Γ ; Δ ⊢C M : A`. Γ holds reusable closed definitions and Δ is linear. Measurement, classical `if`, instantiation of globals and embedding of Q terms are allowed. The result of a classical `if` stays first-order.
+- **Connecting the modes.** A value obtained in C is bound to a linear variable; if its type is a P, it can be used in Q. (Being a P means that no Bool occurs.) The implementation of a bound channel is *not* required to be unitary. To use a structural rule of Q from C, likewise bind the value to a variable first and then embed.
+- **Scope of the first version.** seq types containing Bool in general, recursion, abort, and one-shot queries to unknown devices are left as separate extensions. None of them is needed to accommodate both the original pure language and the terminating base language of the arXiv paper.
 
-量子分岐の規則は次の一つに統一する。
+The quantum branching rule is unified into the following single rule.
 
 $$
 \frac{\Delta_0\vdash_Q c:2\qquad
@@ -48,38 +52,38 @@ $$
      {\Delta_0,\Delta_1\vdash_Q\mathsf{qif}(c,t,e):P\triangleleft 2}
 $$
 
-側条件は Δ₀ と Δ₁ の非交差。枝の資源の一致は変数の一意な束縛 ID と型で検査し、構文中の出現順は問わない。let-seq の左右の束縛の分離、await の左成分と expose の末尾の一階性もこの段階で検査する。`await (qif c then X else I)` は左成分が関数なのでエラーとする。
+The side condition is that Δ₀ and Δ₁ are disjoint. Agreement of the branches' resources is checked by the unique binding IDs and types of the variables, independently of the order in which they occur in the syntax. The separation of the left and right binders of let-seq, and first-orderness of the left component of `await` and of the tail of `expose`, are also checked at this stage. `await (qif c then X else I)` is an error because its left component is a function.
 
-**二つの原稿の規約の差**　内部表現を `Mux(c, arm0, arm1) : P ◁ 2` とする。新言語の then は arXiv 論文に合わせて 1 とする。LICS 互換パーサでは then が 0。移植時の暗黙変換は入力方言で決定し、型から推測しない。
+**Differences in convention between the two papers.** The internal representation is `Mux(c, arm0, arm1) : P ◁ 2`. In the new language, `then` is 1, following the arXiv paper. In the LICS-compatible parser, `then` is 0. The implicit conversion applied when porting is decided by the input dialect, never inferred from types.
 
-| 入力 | elaboration |
+| Input | Elaboration |
 |---|---|
-| LICS の qif c then t else e | Mux(c,t,e) |
-| 新言語の qif c then t else e | Mux(c,e,t) |
-| QC-QC（arXiv 論文）の一階 qif c then t else e | swap(await(Mux(c,e,t))) |
+| LICS `qif c then t else e` | Mux(c,t,e) |
+| new-language `qif c then t else e` | Mux(c,e,t) |
+| QC-QC (arXiv paper) first-order `qif c then t else e` | swap(await(Mux(c,e,t))) |
 
-最後の swap は arXiv 論文の `2 ⊗ P` を復元する。LICS の規則から一般の `P ◁ 2 → P ⊗ 2` を暗黙に導くことはしない。
+The final swap restores the arXiv paper's `2 ⊗ P`. A general `P ◁ 2 → P ⊗ 2` is never derived implicitly from the LICS rules.
 
-## 3　中間表現と変換
+## 3 Intermediate representation and transformations
 
-| 段階 | 生成物 | 守る条件 |
+| Stage | Product | Invariant maintained |
 |---|---|---|
-| 名前解決、型検査 | モード、型、束縛 ID、線形使用集合を持つ導出木 | 分岐で同じ資源が対応し、他の並列前提では交差しない |
-| Syntactic dilation | 純粋な λqif の開項と補助ポートの表 | 測定・古典値・global を変換し、出力環境に名前を付ける |
-| 局所簡約 | 同じ境界を持つ純粋な導出木 | 同じポート ID と振幅を保つ。省略可能 |
-| 回路生成 | 型付きの可逆回路。内部は DAG で共有 | 各 cut で正の線を先に接続し、負の線を葉の順に閉じる |
-| 境界処理 | 入力準備、ゲート列、出力の読出しと環境の破棄 | 残った通常の関数引数があれば未リンクのモジュールとして返す |
+| Name resolution, type checking | Derivation tree carrying modes, types, binding IDs and linear usage sets | Branches match the same resources; other parallel premises are disjoint |
+| Syntactic dilation | Open term of pure λqif plus a table of auxiliary ports | Measurements, classical values and globals are translated; output environments are named |
+| Local simplification | Pure derivation tree with the same boundary | Same port IDs and amplitudes are preserved. Optional |
+| Circuit generation | Typed reversible circuit, internally a DAG with sharing | At each cut, positive wires are connected first and negative wires are closed in leaf order |
+| Boundary handling | Input preparation, gate sequence, output read-out and environment discard | Any remaining ordinary function arguments are returned as an unlinked module |
 
-### 接続の要点
+### Key points of the connection
 
-`A♯` は Bool を 2 に置換した型。global の実体化を済ませ、arXiv 論文の補助入力 α と補助出力 ζ に対して以下の開項を生成する。
+`A♯` is the type with Bool replaced by 2. After instantiating globals, the following open term is generated for the arXiv paper's auxiliary inputs α and auxiliary outputs ζ.
 
 $$
 \Delta^\sharp,\;\vec\alpha:2,\;\vec\zeta:(2\multimap I)
    \vdash_Q M^\sharp:A^\sharp .
 $$
 
-各 ζ はコンパイラ専用の自由変数とする。`(ζ := L); N` は `let _ = ζ L in N` に展開する。型 `2 ⊸ I` の正の量子ポートは空、負の量子ポートは一本である。したがって前回の機械をそのまま使うと、文脈の ζ は物理的な出力線になる。純粋回路の途中に discard を挿入する必要がない。
+Each ζ is a free variable reserved for the compiler. `(ζ := L); N` unfolds to `let _ = ζ L in N`. A quantum port of type `2 ⊸ I` has no positive wires and exactly one negative wire. Therefore, when the earlier machine is used unchanged, the ζ's in the context become physical output wires, and no discard needs to be inserted in the middle of a pure circuit.
 
 $$
 (\Delta^\sharp)^+\otimes (A^\sharp)^-\otimes H_\alpha
@@ -87,44 +91,44 @@ $$
 (\Delta^\sharp)^-\otimes (A^\sharp)^+\otimes H_\zeta .
 $$
 
-上式は配線の並べ替えと、前回の機械の clean work を省いた境界である。実装では三種類の線を区別する。
+The equation above is the boundary, up to reordering of wires and omitting the clean work register of the earlier machine. The implementation distinguishes three kinds of wires.
 
-| 線 | 入力側 | 出力側 |
+| Wire | Input side | Output side |
 |---|---|---|
-| Program | 呼出し側が供給 | 返り値・外部引数のポート |
-| Environment | arXiv 論文の α を 1 に準備 | ζ は入力と entangle し得る。最後に部分トレース |
-| Work | inj 用は 0 に準備。close 用は借用可能 | ゼロに戻るか、借りた状態を復元する |
+| Program | Supplied by the caller | Ports of the return value and of external arguments |
+| Environment | The arXiv paper's α, prepared in 1 | ζ may be entangled with the input; partially traced at the end |
+| Work | Prepared in 0 for `inj`; may be borrowed for `close` | Returns to zero, or restores the borrowed state |
 
-とくに ζ を `run_clean` のゼロ検査対象に入れてはいけない。環境は signed circuit の通常出力として外に出す。
+In particular, ζ must **not** be included in the zero check of `run_clean`. The environment leaves as an ordinary output of the signed circuit.
 
-### 各構文の処理
+### Handling of each construct
 
-1. **meas**　入力と新しい α に CX を作用させ、元の線を Bool の表現に使い、コピー側を ζ に送る。α が 1 なので記録は入力の補数になる。記録を捨てると Z 基底で脱位相する。
-2. **global**　閉定義をテンプレートにコンパイルする。`let f = F` の実体化ごとに補助ポートを fresh にする。`let f = F in let g = F` では f と g は別資源。qif の両枝中の同じ f は同一資源。実体化した後の置換ではポートを再採番しない。
-3. **qif**　Q の導出木を保つ。C の測定を内側に新規生成しない。既に束縛されたチャネルと補助ポートを枝間で対応させる。引数が同じ型でも対応を勝手に入れ替えてはいけない。
-4. **古典 if**　Bool の表現を制御とする Mux に変換し、一階の結果を await して制御線を新しい ζ に送る。arXiv 論文の範囲では同論文の補助線調整を使う。一般の inj を含む場合は次の全域的な調整が使える。両枝の補助入出力を互いに fresh にして和集合を取る。各 α に専用の追加出力を用意し、未使用の α をそこに流す。使用中の α の追加出力と、未使用側の ζ は純粋な定数状態で埋める。定数は `I ≅ 1` と inj で生成可能。両枝の型とポート集合が一致し、制御線を捨てるので枝間の干渉は残らない。この調整を量子 qif には使わない。
-5. **Bool の境界**　古典入力を計算基底の対角状態に埋め込み、古典出力のみを基底で読み出す。普通の量子出力は保持する。
+1. **meas.** Apply CX to the input and a fresh α, use the original wire as the representation of the Bool, and send the copy to ζ. Since α is 1, the record is the complement of the input. Discarding the record dephases in the Z basis.
+2. **global.** A closed definition is compiled into a template. Each instantiation `let f = F` gets fresh auxiliary ports. In `let f = F in let g = F`, f and g are distinct resources. The same f in both branches of a qif is one and the same resource. Substitutions after instantiation never renumber ports.
+3. **qif.** The Q derivation tree is preserved. No new C measurement is generated inside. Channels and auxiliary ports that are already bound are matched across branches; even when arguments have the same type, the matching must never be permuted arbitrarily.
+4. **classical if.** Translate into a Mux controlled by the representation of the Bool, await the first-order result, and send the control wire to a fresh ζ. Within the scope of the arXiv paper, its own auxiliary-wire adjustment is used. When general `inj` is involved, the following global adjustment works. Make the auxiliary inputs and outputs of the two branches mutually fresh and take their union. Provide each α with a dedicated extra output and route unused α's there. Fill the extra outputs of the α's in use, and the ζ's of the unused side, with pure constant states; the constants can be generated from `I ≅ 1` and `inj`. The two branches then agree in type and port set, and since the control wire is discarded, no interference between the branches remains. This adjustment is **not** used for quantum qif.
+5. **Bool boundary.** Classical inputs are embedded as diagonal states in the computational basis, and only classical outputs are read out in that basis. Ordinary quantum outputs are kept.
 
-## 4　固定戦略と最適化
+## 4 Fixed strategy and optimisation
 
-基準実装は型付け導出の左からの後順走査。Mux は制御、0 枝、1 枝の順。cut は正の線を通常合成し、負の線を固定順に消す。閉じる線への非シグナリング条件は純粋な導出に対する前回の補題を利用する。逆回路を作る段階には、実際の測定や trace が残っていない。
+The reference implementation is a left-to-right post-order traversal of the typing derivation. A Mux is visited in the order control, arm 0, arm 1. A cut composes positive wires ordinarily and eliminates negative wires in a fixed order. The non-signalling condition for the wires being closed uses the earlier lemma for pure derivations. At the stage where inverse circuits are built, no actual measurement or trace remains.
 
-まず次の書き換えを、型付きの純粋中間表現で試す。
+The following rewrite is tried first, on the typed pure intermediate representation.
 
 ~~~text
 let h ◁ q = Mux(c,t,e) in (h x ◁ q)
     → Mux(c, t x, e x)
 ~~~
 
-条件は x の資源が c,t,e と交差しないこと、q をそのまま返すこと、二つの x が同じ資源を使うこと。両側を各制御基底のブロックに制限すると同じ適用になるので、重ね合わせに対しても線形写像が一致する。続いて値を代入して β 簡約する。入力の実体化と補助ポートの採番は既に終了している。
+The conditions are: the resources of x are disjoint from those of c, t, e; q is returned unchanged; and the two x's use the same resources. Restricting both sides to the block of each control basis state yields the same application, so the linear maps agree on superpositions as well. Then values are substituted and β-reduced. Instantiation of inputs and numbering of auxiliary ports have already been completed at this point.
 
-最適化は左からの一回走査とし、生成した部分木には同じパスを再帰適用しない。サイズ予算を超えたら元の木に戻して通常の cut で処理する。したがって最適化の成否によって progress が左右されない。ほかの候補は位相込みの逆ゲート対の除去、制御付き置換の統合、同一回路の DAG 共有。単独のチャネルとして等価な書き換えも、純粋な枝内で行うには相対位相と環境の対応を保存する必要がある。
+Optimisation is a single left-to-right pass; the same pass is not reapplied recursively to subtrees it generated. If a size budget is exceeded, the original tree is restored and processed by an ordinary cut. Hence progress never depends on whether the optimisation succeeds. Other candidates are removal of inverse gate pairs (phases included), merging of controlled permutations, and DAG sharing of identical circuits. A rewrite that is equivalent as a standalone channel must, to be performed inside a pure branch, also preserve relative phases and the correspondence of environments.
 
-## 5　検証と証明の分割
+## 5 Verification and the split of proofs
 
-**型保存と全域性**　源言語の導出から純粋導出とポート表を構成する帰納法を立てる。global の展開は定義順を用いる。変換後は既存の機械の progress・停止性に帰着させる。ここでの progress はコンパイラの構成に対する性質である。
+**Type preservation and totality.** Set up an induction that constructs a pure derivation and a port table from a source-language derivation. Expansion of globals uses definition order. After the translation, reduce to progress and termination of the existing machine. Progress here is a property of the compiler's construction.
 
-**意味保存**　外部入出力が一階の場合の目標は、コンパイルした有効等長写像 V を使って次式を示すこと。
+**Semantic preservation.** When the external inputs and outputs are first-order, the goal is to show the following, using the compiled effective isometry V.
 
 $$
 \llbracket M\rrbracket_{\rm CPM}(\rho)
@@ -132,36 +136,35 @@ $$
    [V(s_\Delta(\rho)\otimes |1\cdots1\rangle\langle1\cdots1|_\alpha)V^\dagger]\right).
 $$
 
-s と r は Bool の符号化と読出し。高階の途中項には arXiv 論文付録の focussed orthogonality による関係を使う。Q の型は Bool を含まないので、比較用のモデルでは seq を tensor と解釈して対角関係の補題を使える。高階 qif と BV 規則は Q にとどめているので、両射影で同じ純粋な線形写像が得られることを示せばよい。一方、回路生成の合法性を証明する側では seq を残す。二つの証明に必要な情報を分離できる。統合言語全体については今後証明すべき目標である。
+s and r are the encoding and read-out of Bool. For higher-order intermediate terms, the relation given by focussed orthogonality from the arXiv paper's appendix is used. Since Q types contain no Bool, the comparison model can interpret seq as tensor and use the lemmas on diagonal relations. Since higher-order qif and the BV rules are confined to Q, it suffices to show that both projections yield the same pure linear map. On the other hand, the side that proves legality of circuit generation keeps seq. The information needed by the two proofs can thus be separated. A proof for the whole integrated language is a goal for future work.
 
-**QC-QC**　既知の実装に対する回路生成は U† と controlled-U を利用する。外部チャネルを一履歴に一度だけ呼ぶという性質はここからは従わない。外部スロットを保つ経路では、まず arXiv 論文の既存定理の範囲を認識し、それ以外は高階 cut を消しながら呼出し回数を保存する別証明が得られるまで判定を保留する。
+**QC-QC.** Circuit generation for a known implementation uses U† and controlled-U. The property that an external channel is called exactly once per history does not follow from this. On a path that preserves external slots, first recognise the scope of the arXiv paper's existing theorems; anything else is left undecided until a separate proof is obtained that preserves the number of calls while eliminating higher-order cuts.
 
-## 6　実測と実装順序
+## 6 Measurements and implementation order
 
-添付の `qcqc_bridge.py` は冒頭の例を手で dilation したもの。Dz と Dx には測定と再準備をまとめた一環境ビットの実装を使う。`qif_machine.py` と同じディレクトリに置き、Python 3.10 以上と NumPy で `python qcqc_bridge.py` を実行する。パーサ、一般の dilation、自動最適化は未実装。
+The accompanying `qcqc_bridge.py` is a hand dilation of the opening example. For Dz and Dx it uses a one-environment-bit implementation combining measurement and re-preparation. Place it in the same directory as `qif_machine.py` and run `python qcqc_bridge.py` with Python 3.10 or later and NumPy. (In this repository both files live in `python/`, so run `python3 python/qcqc_bridge.py` from the repository root.) The Python prototype has no parser, no general dilation and no automatic optimisation; these are implemented in the Lean compiler.
 
-基準値は Kraus 演算子 Fᵢ, Gⱼ から独立に作る。出力を制御、標的の順に直すと次式になる。
+The reference value is built independently from Kraus operators Fᵢ, Gⱼ. Reordering the outputs to control, target gives the following.
 
 $$
 K_{ij}=|0\rangle\langle0|\otimes F_iG_j+
        |1\rangle\langle1|\otimes G_jF_i .
 $$
 
-入力を |+⟩ ⊗ |0⟩ とし、制御を X 基底で読む。Choi 誤差は期待するチャネルとの行列要素ごとの差の絶対値の最大値。
+The input is |+⟩ ⊗ |0⟩ and the control is read in the X basis. The Choi error is the maximum, over matrix entries, of the absolute difference from the expected channel.
 
-| ケース | 負ポートの閉鎖数 | 置換込み命令数 | Choi 誤差 | P(+) |
+| Case | Negative-port closures | Records incl. permutations | Choi error | P(+) |
 |---|---:|---:|---:|---:|
-| 高階のまま合成 | 3 | 934 | 1.22 × 10⁻¹⁵ | 0.75 |
-| 上の書き換えを手適用 | 0 | 44 | 2.47 × 10⁻³² | 0.75 |
-| 同じチャネルの環境基底を両枝で同時に変更 | 3 | — | 2.66 × 10⁻¹⁵ | 0.75 |
-| 故意に片枝だけ環境を実行順に交換 | — | — | 0.25 | 0.50 |
+| Composed while still higher-order | 3 | 934 | 1.22 × 10⁻¹⁵ | 0.75 |
+| Rewrite above applied by hand | 0 | 44 | 2.47 × 10⁻³² | 0.75 |
+| Environment basis of the same channel changed in both branches simultaneously | 3 | — | 2.66 × 10⁻¹⁵ | 0.75 |
+| Environment deliberately swapped by execution order in one branch only | — | — | 0.25 | 0.50 |
 
-命令数は実装の回路レコード数。ハードウェア上の二量子ビットゲート数ではない。最後のケースでも trace preserving なので、正規化の検査だけでは誤りを検出できない。
+Record counts are the numbers of circuit records in the implementation, not counts of two-qubit gates on hardware. The last case is still trace preserving, so a normalisation check alone cannot detect the error.
 
-**最初の実装単位**
+**First implementation units** (of the Python prototype; the Lean counterparts are listed in the [manual](manual.md))
 
-1. `surface.py / check.py`　型注釈付き AST、束縛 ID、Q/C モード、線形使用集合、二方言の規約変換。負例は premature await と枝間での束縛の取り違え。
-2. `dilate.py / ports.py`　meas、Bool、古典 if、global、環境 ID を実装する。手書きの変換を置き換え、上記の Choi テストを通す。
-3. `simplify.py`　適用を押し込む規則と β 簡約。最適化の有無で、環境の基底を固定した等長写像まで一致することを確認する。
-4. `emit.py`　対象ゲートを限定した量子ビット回路の出力。まず既存 Python のゲート列を検査用の基準とする。一般 qudit の符号化とハードウェア向けゲート分解は別パスとする。
-
+1. `surface.py / check.py` Annotated AST, binding IDs, Q/C modes, linear usage sets, convention conversion for the two dialects. Negative examples: premature await, and mixing up bindings between branches.
+2. `dilate.py / ports.py` Implement meas, Bool, classical if, global and environment IDs. Replace the hand-written translation and pass the Choi tests above.
+3. `simplify.py` The rule that pushes applications inward, and β-reduction. Check that with and without optimisation the results agree up to isometries with fixed environment bases.
+4. `emit.py` Output of qubit circuits over a restricted target gate set. First, use the gate sequences of the existing Python code as the reference for checking. Encoding of general qudits and gate decomposition for hardware are separate passes.

@@ -1,0 +1,2 @@
+-- MeasInQMode: meas is a C-mode operation.
+def main = λu. embed { meas u }

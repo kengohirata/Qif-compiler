@@ -1,0 +1,2 @@
+-- LinearUnused: y is never used.
+def main = λ(x ⊗ y). x
