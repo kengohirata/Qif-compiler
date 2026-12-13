@@ -158,10 +158,11 @@ structure PTok where
 
 /-! ## Surface syntax -/
 
-/-- Surface types: `Q | Bool | I | qudit n | n | A ⊗ B | A ◁ B | A ⊸ B`. -/
+/-- Surface types: `Q | Bool | I | qreg k | A ⊗ B | A ◁ B | A ⊸ B` (`qreg k`: a register of `k`
+qubits, `Q = qreg 1`). -/
 inductive STy where
   | q | bool | unit
-  | qudit (n : Nat)
+  | qreg (k : Nat)
   | tensor (a b : STy)
   | seq (a b : STy)
   | arr (a b : STy)
@@ -195,7 +196,8 @@ inductive STerm where
   | bconst (b : Bool) (pos : Pos)
   | ket (b : Bool) (pos : Pos)
   | meas (pos : Pos)
-  | inj (n N : Nat) (pos : Pos)
+  /-- `inj k K`: zero extension of a `k`-qubit register into `K` qubits. -/
+  | inj (k K : Nat) (pos : Pos)
   | lam (p : Pat) (body : STerm) (pos : Pos)
   | app (f x : STerm) (pos : Pos)
   | pair (a b : STerm) (pos : Pos)
@@ -290,7 +292,7 @@ def parenIf (b : Bool) (s : String) : String := if b then "(" ++ s ++ ")" else s
 def renderTyP : Nat → Ty → String
   | _, .one => "I"
   | _, .bit => "Bool"
-  | _, .qudit d _ => if d = 2 then "Q" else s!"qudit {d}"
+  | _, .qreg k => if k = 1 then "Q" else s!"qreg {k}"
   | p, .tensor a b => parenIf (2 ≤ p) s!"{renderTyP 2 a} ⊗ {renderTyP 1 b}"
   | p, .seq a b => parenIf (2 ≤ p) s!"{renderTyP 2 a} ◁ {renderTyP 1 b}"
   | p, .arr a b => parenIf (1 ≤ p) s!"{renderTyP 2 a} ⊸ {renderTyP 0 b}"

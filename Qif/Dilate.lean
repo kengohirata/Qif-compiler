@@ -25,7 +25,7 @@ Rules:
   Both arms receive the same context: the union of both arms' environments plus a block of
   `z = max (n₁ - m₁) (n₀ - m₀)` balancing sinks.  Arm `b` routes the other arm's `α`s into the
   other arm's sinks and the balancing sinks (in order) and fills the remaining sinks with the
-  constant `|0⟩ = inj 1 2 (cast ())` (needed only when the arms are unbalanced).  The control
+  constant `|0⟩ = inj 0 1 (cast ())` (needed only when the arms are unbalanced).  The control
   goes to a fresh sink `ζ_D` (the last one), so no interference between the arms survives.
 -/
 
@@ -67,9 +67,10 @@ def ctxSplit (s : Split Γ Γ₁ Γ₂) (n₁ m₁ n₂ m₂ : Nat) :
       (Γ₂.map Ty.eraseBit ++ env n₂ m₂) :=
   Split.append (s.map Ty.eraseBit) (envSplit n₁ m₁ n₂ m₂)
 
-/-- The constant `|0⟩ = inj 1 2 (cast ())` (pure, no environment). -/
+/-- The constant `|0⟩ = inj 0 1 (cast ())` (pure, no environment): the empty register
+zero-extended by one qubit. -/
 def zeroQ : Term .q [] Q :=
-  .app' (.inj' 1 2) (.app' (.cast' .one (.qudit 1 (by decide))) .unit)
+  .app' (.inj' 0 1) (.app' (.cast' .one (.qreg 0)) .unit)
 
 /-- `ζ e : I` for a sink `ζ` and a qubit `e` (context order `e, ζ`). -/
 def sinkApp : Term .q [Q, sink] .one :=

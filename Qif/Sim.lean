@@ -5,7 +5,7 @@ import Qif.Algebra.Scalar
 # Exact sparse simulation of the circuit IR (`docs/architecture-plan.md` §6.6)
 
 A state is a sparse list of `(flat big-endian index, amplitude)` entries over an exact scalar
-field (`QOmega` in tests).  `Sim.run c adj L v` applies `c` (or `c†` when `adj`) to the **middle
+field (`QOmega` in tests).  `Sim.run c L v` applies `c` to the **middle
 block** of every index at stride `L`: an index decomposes as `n = h·(P·L) + m·L + l` with
 `m < P` the circuit's input block, `l < L`.  Then
 
@@ -70,37 +70,31 @@ def gateAct : Gate → Nat → K → SVec K
   | .cz, j, a => [(j, if j = 3 then -1 * a else a)]
   | .swap, j, a => [(2 * (j % 2) + j / 2, a)]
   | .ccx, j, a => [(4 * (j / 4) + 2 * (j / 2 % 2) + (j % 2 + j / 4 * (j / 2 % 2)) % 2, a)]
-  | .xd d k, j, a => [((j + k.val) % d, a)]
 
-/-- Apply `c` (or `c†` if `adj`) to the middle block at stride `L`. -/
-def run : {xs ys : Ports} → Circuit xs ys → Bool → Nat → SVec K → SVec K
-  | _, _, .id _, _, _, v => v
-  | _, _, .gate g, adj, L, v =>
+/-- Apply `c` to the middle block at stride `L` (forward only: there is no adjoint). -/
+def run : {xs ys : Ports} → Circuit xs ys → Nat → SVec K → SVec K
+  | _, _, .id _, _, v => v
+  | _, _, .gate g, L, v =>
     let D := g.ports.prod
-    let g' := if adj then g.adj else g
     mergeIf (spreads g) (v.flatMap fun e =>
       let m := e.1 / L % D
-      (gateAct g' m e.2).map fun f => (e.1 - m * L + f.1 * L, f.2))
-  | _, _, .bswap xs ys, adj, L, v =>
-    let X := if adj then ys.prod else xs.prod
-    let Y := if adj then xs.prod else ys.prod
+      (gateAct g m e.2).map fun f => (e.1 - m * L + f.1 * L, f.2))
+  | _, _, .bswap xs ys, L, v =>
+    let X := xs.prod
+    let Y := ys.prod
     if X = 1 ∨ Y = 1 then v else
     v.map fun e =>
       let m := e.1 / L % (X * Y)
       (e.1 - m * L + (m % Y * X + m / Y) * L, e.2)
-  | _, _, .regroup .., _, _, v => v
-  | _, _, .comp c₁ c₂, adj, L, v =>
-    if adj then run c₁ true L (run c₂ true L v) else run c₂ false L (run c₁ false L v)
-  | _, _, .par (us := us) (vs := vs) c₁ c₂, adj, L, v =>
-    if adj then run c₁ true (L * us.prod) (run c₂ true L v)
-    else run c₁ false (L * vs.prod) (run c₂ false L v)
-  | _, _, .mux c₀ c₁, adj, L, v =>
-    run c₀ adj (2 * L) (v.filter fun e => e.1 / L % 2 == 0) ++
-    run c₁ adj (2 * L) (v.filter fun e => e.1 / L % 2 != 0)
-  | _, _, .adjoint c, adj, L, v => run c (!adj) L v
+  | _, _, .regroup .., _, v => v
+  | _, _, .comp c₁ c₂, L, v => run c₂ L (run c₁ L v)
+  | _, _, .par (vs := vs) c₁ c₂, L, v => run c₁ (L * vs.prod) (run c₂ L v)
+  | _, _, .mux c₀ c₁, L, v =>
+    run c₀ (2 * L) (v.filter fun e => e.1 / L % 2 == 0) ++
+    run c₁ (2 * L) (v.filter fun e => e.1 / L % 2 != 0)
 
 /-- `c ⬝ v`. -/
-def apply {xs ys : Ports} (c : Circuit xs ys) (v : SVec K) : SVec K := merge (run c false 1 v)
+def apply {xs ys : Ports} (c : Circuit xs ys) (v : SVec K) : SVec K := merge (run c 1 v)
 
 /-- Look up the amplitude of index `i`. -/
 def get (v : SVec K) (i : Nat) : K := v.foldr (fun e s => if e.1 = i then e.2 + s else s) 0

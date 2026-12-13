@@ -71,10 +71,12 @@ def switchC : Term .c [Q, Q] (.tensor Q Q) :=
 def switchProgram : Program := { globals, ctx := [Q, Q], ty := .tensor Q Q, main := switchC }
 
 /-- `dilate → compile` (no simplification: three higher-order closures). -/
-def switchRaw : Artifact [Q, Q] (.tensor Q Q) := pipeline { simplify := false } switchC
+def switchRaw : Except String (Artifact [Q, Q] (.tensor Q Q)) :=
+  pipeline { simplify := false } switchC
 
 /-- `dilate → simplify → compile` (no closures). -/
-def switchSimp : Artifact [Q, Q] (.tensor Q Q) := pipeline { simplify := true } switchC
+def switchSimp : Except String (Artifact [Q, Q] (.tensor Q Q)) :=
+  pipeline { simplify := true } switchC
 
 open CliffordT in
 /-- Hadamard entries. -/
@@ -115,6 +117,6 @@ def plusProb (cols : List (Column QOmega)) : QOmega :=
 environment-sink blocks (3 sinks each), i.e. store records by call time instead of by channel. -/
 def swapSinks (cols : List (Column QOmega)) : List (Column QOmega) :=
   cols.map fun col => col.map fun e =>
-    if e.1.2.1 % 2 = 0 then ((e.1.1 % 8 * 8 + e.1.1 / 8, e.1.2), e.2) else e
+    if e.1.2 % 2 = 0 then ((e.1.1 % 8 * 8 + e.1.1 / 8, e.1.2), e.2) else e
 
 end Qif.Examples

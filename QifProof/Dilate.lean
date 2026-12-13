@@ -78,7 +78,9 @@ theorem Term.judgment_quantumM : {m : Mode} → {Γ : Ctx} → {a : Ty} → Term
     exact ⟨(s.all_iff _).2 ⟨iht.1, ihu.1.2.2⟩, ihu.2⟩
   | _, _, _, .gate g, rfl => ⟨rfl, by simp [Ty.quantum, Gate.ty_quantum]⟩
   | _, _, _, .inj .., rfl => ⟨rfl, rfl⟩
-  | _, _, _, .cast _ _ _ ha hb, rfl => ⟨rfl, by simp [Ty.quantum, ha, hb]⟩
+  | _, _, _, .cast _ _ _ ha hb, rfl => by
+    simp only [Ty.qfo, Bool.and_eq_true] at ha hb
+    exact ⟨rfl, by simp [Ty.quantum, ha.1, hb.1]⟩
   | _, _, _, .seq s t u, rfl => by
     have iht := judgment_quantumM t rfl; have ihu := judgment_quantumM u rfl
     exact ⟨(s.all_iff _).2 ⟨iht.1, ihu.1⟩, by simp [Ty.quantum, iht.2, ihu.2]⟩

@@ -15,8 +15,9 @@ roles of `Qasm.annot`.  Like the OpenQASM printers, this module only prints.
 Conventions shared by both pictures:
 
 * one horizontal wire per physical qubit `q0 … q(n-1)`, top to bottom, labelled on the left with
-  the role of the qubit at the **input** (`prog c`, `α0 |1⟩`, `work |0⟩`) and on the right with its
-  role at the **output** (`prog ret.0`, `ζ2 (traced)`, `work |0⟩ (clean)`);
+  the role of the qubit at the **input** (`prog c`, `α0 |1⟩`, `z0 |0⟩`) and on the right with its
+  role at the **output** (`prog ret.0`, `ζ2 (traced)`); the zero-initialised preparation qubits
+  `z0, z1, …` are consumed by the circuit, so they have no output label of their own;
 * one column per gate, in execution order (gates are numbered from 1, as in `--emit flat`);
 * `●` a control active on `|1⟩`, `○` a control active on `|0⟩`, `⊕` the X target of a controlled
   gate (an uncontrolled X is drawn as the box `[X]`), `[H] [Y] [Z] [S] [S†] [T] [T†]` single-qubit
@@ -98,7 +99,7 @@ def inText (q : QubitInfo) : String :=
   match q.role with
   | .program => s!"prog {q.label}"
   | .envIn => s!"{greek q} |1⟩"
-  | .work => s!"{q.label} |0⟩"
+  | .zero => s!"{q.label} |0⟩"
   | .envOut => greek q
 
 /-- The label of a qubit at the output. -/
@@ -106,7 +107,7 @@ def outText (q : QubitInfo) : String :=
   match q.role with
   | .program => s!"prog {q.label}"
   | .envOut => s!"{greek q} (traced)"
-  | .work => s!"{q.label} |0⟩ (clean)"
+  | .zero => q.label
   | .envIn => greek q
 
 /-- Input and output labels of the physical qubits `0 … n-1`. -/
@@ -119,8 +120,8 @@ def roleLegend (an : Annot) : List String :=
     | .program => "  prog  program wire: prepare the input state on it / read the result from it"
     | .envIn => "  α     environment input, prepared in |1⟩"
     | .envOut => "  ζ     environment sink, discarded at the end (traced out), never measured"
-    | .work => "  work  work register (clean ancilla): starts in |0⟩ and is returned to |0⟩ \
-        (verified compile_spec)"
+    | .zero => "  z     preparation qubit: starts in |0⟩ and is consumed by the circuit (zero \
+        input of a register injection)"
 
 /-! ## Text diagram -/
 
@@ -235,7 +236,7 @@ def roleColor : Role → String
   | .program => "#1d4ed8"
   | .envIn => "#c2410c"
   | .envOut => "#7e22ce"
-  | .work => "#15803d"
+  | .zero => "#15803d"
 
 /-- Dark ink for gates. -/
 def ink : String := "#111827"
@@ -307,7 +308,7 @@ def svg (f : FlatCircuit) (an : Annot) (title : List String := []) : String :=
     | .program => (.program, "prog: program wire")
     | .envIn => (.envIn, "α: environment input, prepared |1⟩")
     | .envOut => (.envOut, "ζ: environment sink, traced out (never measured)")
-    | .work => (.work, "work: clean ancilla, |0⟩ in and out (verified)")
+    | .zero => (.zero, "z: preparation qubit, starts in |0⟩ (consumed)")
   let symItems : List (Mark × String) :=
     [(.ctrl true, "control on |1⟩"), (.ctrl false, "control on |0⟩"),
      (.oplus, "X target (controlled X)"), (.swap, "SWAP (both ends)"),

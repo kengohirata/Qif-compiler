@@ -2,7 +2,7 @@ import Qif.Frontend
 import Qif.Examples.Switch
 
 /-!
-# Kernel-checked frontend tests (`docs/architecture-plan.md` §12.3–§12.4)
+# Kernel-checked frontend tests
 
 Every test is a theorem proved by `decide +kernel` (or by rewriting with such theorems): the
 kernel itself runs the whole frontend — UTF-8 decoding of the string literal, lexing, parsing,
@@ -16,7 +16,7 @@ The source literals are identical to the files under `examples/` (checked at bui
 * **SWITCH (`examples/switch.qif`, the opening program of `docs/qcqc-qif-design.md`).**  It
   elaborates to a closed `main : (Q ⊗ Q) ⊸ Q ⊗ Q` whose coherent part is *the very derivation*
   `Qif.Examples.switchQ` written by hand (same tree, same `Split`s); both pipelines give the
-  SWITCH Choi matrix, return the work register clean and give `P(+) = 3/4`.  The unsimplified
+  SWITCH Choi matrix and give `P(+) = 3/4`.  The unsimplified
   pipeline produces the same isometry as the simplified one (`switch_raw_eq_simp`), so its facts
   follow by rewriting.
 * **Dialects.**  `lics` and `new` give mirrored `mux` arms; a `#dialect` directive is honoured;
@@ -24,8 +24,6 @@ The source literals are identical to the files under `examples/` (checked at bui
   higher-order one.
 * **Negative tests.**  Each erroneous program is rejected with the expected error kind.
 
-Measured kernel times (Apple silicon, `lake env lean`, theorem by theorem): `switch_raw_eq_simp`
-≈ 45 s, each `switch_simp_*` channel check ≈ 7 s, every other theorem ≤ 2 s.
 -/
 
 namespace Qif.Frontend.Test
@@ -195,41 +193,46 @@ def embedSkelOf (d : Option Dialect) (src : String) : Option (List Nat) :=
   | .ok p => firstEmbedSkel? p.main
   | .error _ => none
 
-/-- The Stinespring isometry of the compiled `main` (`simplify` on or off). -/
-def isoOf (simp : Bool) (src : String) : Option (List (Column QOmega)) :=
+/-- The Stinespring isometry and the system output dimension of the compiled `main`
+(`simplify` on or off); `none` if elaboration or compilation fails. -/
+def isoDOf (simp : Bool) (src : String) : Option (List (Column QOmega) × Nat) :=
   match elabCore none src with
-  | .ok p => some ((p.compile { simplify := simp }).isometry (K := QOmega))
+  | .ok p => (p.compile { simplify := simp }).toOption.map fun a =>
+      (a.isometry (K := QOmega), a.layout.dOut)
   | .error _ => none
 
-/-- The system output dimension of the compiled `main` (independent of `simplify`). -/
-def dOutOf (src : String) : Option Nat :=
-  match elabCore none src with
-  | .ok p => some (p.compile {}).layout.dOut
-  | .error _ => none
+/-- The Stinespring isometry of the compiled `main`. -/
+def isoOf (simp : Bool) (src : String) : Option (List (Column QOmega)) :=
+  (isoDOf simp src).map Prod.fst
 
 /-- The Choi matrix of the compiled `main`. -/
 def choiOf (simp : Bool) (src : String) : Option (List (List QOmega)) :=
-  (isoOf simp src).bind fun iso => (dOutOf src).map fun d => Channel.choi d iso
-
-/-- Is the work register returned clean? -/
-def cleanOf (simp : Bool) (src : String) : Option Bool := (isoOf simp src).map Channel.clean
+  (isoDOf simp src).map fun q => Channel.choi q.2 q.1
 
 /-- `P(control = +)` on `|+⟩ ⊗ |0⟩` (`Qif.Examples.plusProb`). -/
 def plusOf (simp : Bool) (src : String) : Option QOmega := (isoOf simp src).map plusProb
 
-/-- Closure count of the compiled body. -/
-def closuresOf (simp : Bool) (src : String) : Option Nat :=
+/-- Negative ports flowing through the cuts of the compiled body. -/
+def negCutsOf (simp : Bool) (src : String) : Option Nat :=
   match elabCore none src with
-  | .ok p => some (p.compile { simplify := simp }).body.closures
+  | .ok p => (p.compile { simplify := simp }).toOption.map (·.body.negCuts)
+  | .error _ => none
+
+/-- Number of zero-initialised preparation qubits of the compiled `main`. -/
+def zeroOf (simp : Bool) (src : String) : Option Nat :=
+  match elabCore none src with
+  | .ok p => (p.compile { simplify := simp }).toOption.map (·.compiled.z)
   | .error _ => none
 
 /-- `choiOf` is the Choi matrix `Artifact.choi` of the compiled program. -/
 theorem choiOf_spec (simp : Bool) (src : String) :
     choiOf simp src = (match elabCore none src with
-      | .ok p => some ((p.compile { simplify := simp }).choi (K := QOmega))
+      | .ok p => (p.compile { simplify := simp }).toOption.map (·.choi (K := QOmega))
       | .error _ => none) := by
-  unfold choiOf isoOf dOutOf
-  cases elabCore none src <;> rfl
+  unfold choiOf isoDOf
+  cases elabCore none src with
+  | ok p => simp only [Option.map_map]; rfl
+  | error _ => rfl
 
 /-! ## The SWITCH (`examples/switch.qif`) -/
 
@@ -243,18 +246,16 @@ share the same ordered context although they use `f` and `g` in opposite orders.
 theorem switch_coherent_part : embedSkelOf none switchSrc = some (skel switchQ) := by
   decide +kernel
 
-/-- Three higher-order closures plus the closed `λ(c ⊗ x)` boundary without `simplify`; none
-after it. -/
-theorem switch_closures : closuresOf false switchSrc = some 4 ∧ closuresOf true switchSrc = some 0 :=
-  by decide +kernel
+/-- Negative ports through cuts: the higher-order cuts and the closed `λ(c ⊗ x)` boundary
+without `simplify`, none after it.  Both compile without closure ancillas and without
+preparation qubits. -/
+theorem switch_negCuts : negCutsOf false switchSrc = some 4 ∧ negCutsOf true switchSrc = some 0 ∧
+    zeroOf false switchSrc = some 0 ∧ zeroOf true switchSrc = some 0 := by
+  decide +kernel
 
 /-- `dilate → simplify → compile`: the Choi matrix is exactly the SWITCH Choi matrix
 `K_ij = |0⟩⟨0| ⊗ F_i G_j + |1⟩⟨1| ⊗ G_j F_i` (`Qif.Examples.switchChoi`). -/
 theorem switch_simp_choi : choiOf true switchSrc = some switchChoi := by
-  decide +kernel
-
-/-- `dilate → simplify → compile`: every work wire is returned clean. -/
-theorem switch_simp_clean : cleanOf true switchSrc = some true := by
   decide +kernel
 
 /-- `dilate → simplify → compile`: on `|+⟩ ⊗ |0⟩` the control is `+` with probability `3/4`. -/
@@ -264,7 +265,7 @@ theorem switch_simp_plus : plusOf true switchSrc = some (ofRat (3 / 4)) := by
 set_option maxHeartbeats 0 in
 /-- `dilate → compile` (no simplification) produces the same isometry, column by column in
 canonical order, as `dilate → simplify → compile`. -/
-theorem switch_raw_eq_simp : isoOf false switchSrc = isoOf true switchSrc := by
+theorem switch_raw_eq_simp : isoDOf false switchSrc = isoDOf true switchSrc := by
   decide +kernel
 
 /-- `dilate → compile`: the SWITCH Choi matrix. -/
@@ -273,15 +274,9 @@ theorem switch_raw_choi : choiOf false switchSrc = some switchChoi := by
   rw [switch_raw_eq_simp]
   exact switch_simp_choi
 
-/-- `dilate → compile`: clean. -/
-theorem switch_raw_clean : cleanOf false switchSrc = some true := by
-  unfold cleanOf
-  rw [switch_raw_eq_simp]
-  exact switch_simp_clean
-
 /-- `dilate → compile`: `P(+) = 3/4`. -/
 theorem switch_raw_plus : plusOf false switchSrc = some (ofRat (3 / 4)) := by
-  unfold plusOf
+  unfold plusOf isoOf
   rw [switch_raw_eq_simp]
   exact switch_simp_plus
 

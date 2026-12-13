@@ -41,7 +41,7 @@ variable {K : Type} [Scalar K]
 
 /-- Weight of one environment variable: an input qubit is prepared in `|1⟩`. -/
 def Ty.envW : (a : Ty) → Asn a → K
-  | .qudit _ _, x => if x.1.1.val = 1 then 1 else 0
+  | .qreg (_ + 1), x => if x.1.1.val = 1 then 1 else 0
   | _, _ => 1
 
 /-- Weight of an assignment of a context (the product of the variables' weights). -/
@@ -123,7 +123,7 @@ theorem csum_prod {Γ₁ Γ₂ : Ctx} (A A' : CAsn Γ₁ → K) (B B' : CAsn Γ�
 end
 
 section
-variable {K : Type} [Scalar K] [CliffordT K]
+variable {K : Type} [Scalar K] [GateInterp K]
 
 /-- The pure body of `embed`, transported to the erased context and type (both no-ops). -/
 def embedSharp {Γ : Ctx} {a : Ty} (hΓ : Γ.all Ty.quantum = true) (ha : a.quantum = true)

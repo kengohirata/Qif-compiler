@@ -6,13 +6,13 @@ import Qif.Examples.Switch
 # Exact simulation of a compiled program on a concrete input (driver code, no proof)
 
 `qifc --emit sim --input SPEC` runs the synthesized channel of an `Artifact` on a concrete
-program input, with every environment input `α` in `|1⟩`, the work register in `|0⟩` and every
-environment sink `ζ` traced out.  All arithmetic is exact in `ℚ(ζ₈) = ℚ(√2, i)` (`QOmega`).
+program input, with every environment input `α` in `|1⟩`, every preparation qubit `z` (the zero
+inputs of the register injections) in `|0⟩` and every environment sink `ζ` traced out.  All arithmetic is exact in `ℚ(ζ₈) = ℚ(√2, i)` (`QOmega`).
 
 * The input is a product of `|0⟩, |1⟩, |+⟩, |−⟩` (one per program-input qubit, big-endian, in
   the order of the `prog` input wires of the OpenQASM output) or a computational basis state
   `#k` of the whole program-input register.  Its density matrix `ρ_in` is rational.
-* `ρ_out = Σ_{i,j} ρ_in[i,j] · Tr_{ζ,work}(V|i⟩⟨j|V†)`, with the columns `V|i⟩` of the
+* `ρ_out = Σ_{i,j} ρ_in[i,j] · Tr_ζ(V|i⟩⟨j|V†)`, with the columns `V|i⟩` of the
   Stinespring isometry computed exactly by the sparse simulator (`Artifact.isometry`).
 * Cross-check: the same matrix through the Choi matrix, `ρ_out = Tr_in[(ρ_inᵀ ⊗ I) J]`
   (`Artifact.choi`), and, for programs of type `(Q ⊗ Q) ⊸ Q ⊗ Q` on the input `+0`,
@@ -189,7 +189,8 @@ def qubitLabels : List String → Ports → Option (List String)
 def mkSide (labels : List String) (ports : Ports) (phys : Option (List Nat)) : Side :=
   ⟨labels, ports, qubitLabels labels ports, phys⟩
 
-/-- The label of basis state `z` of a side (`|01⟩`, or `|2,1⟩` for qudit ports). -/
+/-- The label of basis state `z` of a side (`|01⟩`; mixed-radix digits `|2,1⟩` should a port
+not be a qubit). -/
 def Side.ket (sd : Side) (z : Nat) : String :=
   match sd.qubits with
   | some qs => s!"|{bits qs.length z}⟩"
@@ -225,14 +226,14 @@ def Dense.get (m : Dense) (i j : Nat) : QOmega := (m[i]?.bind (·[j]?)).getD 0
 
 /-! ## The output state -/
 
-/-- `Tr_{ζ, work}(V|i⟩⟨j|V†)` from two isometry columns: pair the entries with equal environment
-and work indices. -/
+/-- `Tr_ζ(V|i⟩⟨j|V†)` from two isometry columns: pair the entries with equal environment
+indices. -/
 def blockTr (ci cj : Column QOmega) : List ((Nat × Nat) × QOmega) :=
   ci.flatMap fun e => cj.filterMap fun f =>
-    if e.1.1 == f.1.1 && e.1.2.2 == f.1.2.2 then some ((e.1.2.1, f.1.2.1), e.2 * QOmega.conj f.2)
+    if e.1.1 == f.1.1 then some ((e.1.2, f.1.2), e.2 * QOmega.conj f.2)
     else none
 
-/-- `ρ_out = Σ_{i,j} ρ_in[i,j] · Tr_{ζ,work}(V|i⟩⟨j|V†)` (sparse `ρ_in`). -/
+/-- `ρ_out = Σ_{i,j} ρ_in[i,j] · Tr_ζ(V|i⟩⟨j|V†)` (sparse `ρ_in`). -/
 def outDensity (dOut : Nat) (cols : Array (Column QOmega))
     (rhoIn : List ((Nat × Nat) × QOmega)) : Dense :=
   rhoIn.foldl (fun m e =>
@@ -334,7 +335,6 @@ def simulate (art : Artifact Γ a) (names : List String) (spec : String)
   let (rhoIn, desc) ← inputState spec sp inS L.dIn
   -- the channel
   let cols := art.isometry (K := QOmega)
-  let clean := Channel.clean cols
   let dOut := L.dOut
   let rho := outDensity dOut cols.toArray rhoIn
   let tr := trace dOut rho
@@ -367,11 +367,9 @@ def simulate (art : Artifact Γ a) (names : List String) (spec : String)
      s!"input state     : {desc}",
      s!"environment     : {art.nIn} α input(s) prepared in |1⟩; {art.nOut} ζ sink(s) traced \
        out (never measured)",
-     s!"work register   : dimension {art.compiled.r} → {art.compiled.s}, starts in |0⟩; \
-       returned to |0⟩ on every input basis state: {clean}",
-     s!"program outputs : {outList}"] ++
-    (if clean then [] else
-      ["warning: the work register is not returned clean; ρ_out below also traces it out."])
+     s!"preparation     : {art.compiled.z} qubit(s) z prepared in |0⟩ (consumed by the \
+       circuit; no work register)",
+     s!"program outputs : {outList}"]
   let matrix :=
     ["", s!"Output state ρ_out of the program wires ({dOut} × {dOut}, basis |{outS.order}⟩; \
       exact entries r + p√2 + i·(c + s√2) with r, p, c, s ∈ ℚ):"] ++ showMatrix outS dOut rho ++
@@ -417,13 +415,13 @@ def simulate (art : Artifact Γ a) (names : List String) (spec : String)
   pure ("\n".intercalate (head ++ matrix ++ probs ++ margs ++ ["", "Cross-checks:"] ++ choiCheck ++
     plus) ++ "\n")
 
-/-- The report of `--emit sim` without `--input`: cleanliness of the work register and the
-exact Choi matrix (plus `Examples.plusProb` for programs of type `(Q ⊗ Q) ⊸ Q ⊗ Q`). -/
+/-- The report of `--emit sim` without `--input`: the exact Choi matrix (plus
+`Examples.plusProb` for programs of type `(Q ⊗ Q) ⊸ Q ⊗ Q`). -/
 def choiReport (art : Artifact Γ a) (plusCheck : Bool) : String :=
   let cols := art.isometry (K := QOmega)
   let ch := Channel.choi art.layout.dOut cols
   "\n".intercalate (
-    [s!"work register returned clean: {Channel.clean cols}",
+    [s!"preparation qubits (|0⟩, consumed): {art.compiled.z}",
      s!"Choi matrix ({ch.length} × {ch.length}), exact entries in ℚ(ζ₈):"] ++
     ch.map (fun row => "  " ++ " ".intercalate (row.map showOmega)) ++
     (if plusCheck then

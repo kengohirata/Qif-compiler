@@ -1,1574 +1,305 @@
-# Qif Lean — Architecture Plan
+# Qif Lean — Architecture Plan, v2
 
-Phase 1 deliverable · 2026-12-13 · normative blueprint for Phases 2–12.
+Status: 2026-12-13 · Phase 1 implemented and verified · Phases 2–3 specified.
 
-This document fixes the module structure, data representations, pass algorithms and
-proof architecture for the verified Qif compiler. Subsequent phases should follow it
-without re-deciding these points. A phase may refine a Lean signature for elaboration
-reasons (argument order, implicitness, universe), but it must not change the meaning
-of a definition or a theorem statement without updating this file first.
+This is the normative blueprint of the verified Qif compiler. It replaces the v1 plan, whose
+closure-ancilla construction (negative ports closed by `U†`) has been retired: the v2 compiler
+never builds an adjoint, never reads a gate matrix and allocates no closure ancillas.
 
-**Summary.** The toolchain is raised to Lean 4.36.0, which fixes the dyld failure of
-`lake exe smoke` on macOS 27 (§1). Scalars live in ℚ(ζ₈), represented by four rational
-components; an instance of `Lean.Grind.CommRing` lets `grind` prove ring equalities, and
-`decide +kernel` proves small matrix equalities (§3). Contexts are indexed by split
-evidence `Split` rather than by `++`: with `++` indices, the dependent pattern matching
-needed to push an application into a `mux` fails, as confirmed on Lean 4.36 (§5,
-Appendix A). Circuits form a typed intermediate representation with `mux` as a primitive
-constructor, and lowering to qubit lists is a separate, separately proved pass (§6).
-Correctness of negative-port closure follows Lemmas 1–3 of `qif-machine.tex`, and the
-causal semantics is formalised in its linear (affine) version, with trace as discard.
-Because this is the riskiest part, conditional theorems that take closure legality as an
-explicit hypothesis are completed first, and they are made unconditional for derivations
-whose cuts are all first-order (§9). The SWITCH integration test has only first-order
-cuts after simplification, so it is fully verified at this stage.
+The authoritative specifications are the author's research notes, which are not edited by
+implementation work:
+
+| Note | Role |
+|---|---|
+| `docs/seq-progress.tex` (`.pdf`) | **Phase 1.** Finite normalisation with side outputs: values and plans, `bind`, `split`, both associations, `expose`/`await`, `quote`/`read`, the logical relation, the stack machine, witness tensors, worked traces (pp. 15–17). |
+| `docs/operational-semantics.ja.md` | Reading guide to `seq-progress.tex` (in Japanese). |
+| `docs/while-progress.tex` (`.pdf`), `docs/while-progress.ja.md` | **Phases 2–3.** Measured `while` by forward circuit generation: slots, templates, `wait_j^g`, the one-hot position register, sweeps and the binary test. |
+| `python/check_while_clock.py`, `python/check_marker_saturation.py` | Independent finite checks for Phase 2–3 examples. |
+| `docs/seq-rewriting.tex`, `docs/forward-closure.tex`, `docs/forward-machine.tex`, `docs/cpm-while.tex`, `docs/incremental-dilation.tex`, `docs/arbitrary-unitaries.tex`, `docs/qif-machine.tex` | Earlier proposals and background; not normative for v2. |
 
 ---
 
 ## Contents
 
-1. Toolchain and global engineering rules
-2. Findings from the sources
-3. Exact scalars
-4. Linear-algebra layer
-5. Syntax
-6. Circuit IR
-7. Reference semantics
-8. Compiler passes
-9. Proof architecture
-10. Frontend
-11. Backend, OpenQASM and CLI
-12. Tests
-13. Documentation
-14. Module map and Lake configuration
-15. Milestones
-16. Risk register
-17. Appendix A: Lean 4.36 probe evidence
+1. Global rules
+2. What changed from v1
+3. Phase 1: the finite dagger-free compiler (implemented)
+4. Phase 1: proof architecture and headline theorems (implemented)
+5. Phase 1: tests, audit, executables
+6. Phase 2: finite templates with named slots and `wait_j^g`
+7. Phase 3: the sweep machine for measured `while`
+8. Module map
+9. Risk register
 
 ---
 
-## 1. Toolchain and global engineering rules
+## 1. Global rules
 
-### 1.1 Toolchain (done in Phase 1)
+* **Toolchain.** Lean 4.36.0, Lake package `qif`; default targets `Qif`, `QifProof`, `smoke`
+  (`Main.lean`), `qifc` (`Cli.lean`). `lake clean && lake build` must finish with 0 errors and
+  0 warnings.
+* **Proof rigour.** No `sorry`, no custom `axiom`, no `native_decide` (`decide` and
+  `decide +kernel` only). Every headline theorem and kernel-checked test is listed in
+  `QifProof/Audit.lean`, which `#print axioms` each one; the allowed set is exactly
+  `[propext, Classical.choice, Quot.sound]`.
+* **Forward gates only.** Gates are named symbols `x y z h s sdg t tdg cx cz swap ccx`
+  (`Qif/Circuit/Gate.lean`). `sdg`/`tdg` are ordinary members of the alphabet; no pass produces
+  them from `s`/`t`. No IR has an adjoint/inverse constructor, and no pass inspects a gate matrix.
+* **Interpretation-parametric proofs.** The machine, the compiler and all semantic theorems are
+  stated for an arbitrary `[GateInterp K]` (any matrices for the gate symbols). Only the CPM layer
+  (dilation of measurements and constants) and flat lowering use the standard Clifford+T
+  interpretation `GateInterp.std` (`[CliffordT K]`).
+* **Exact scalars.** `ℚ(ζ₈)` (`Qif/Algebra/QOmega.lean`) for the simulator and kernel-checked
+  numerical tests.
 
-| Item | Value |
+## 2. What changed from v1
+
+| v1 | v2 |
 |---|---|
-| `lean-toolchain` | `leanprover/lean4:v4.36.0` (Lake 5.0.0, arm64-apple-darwin) |
-| Reason | v4.19.0 builds, but the linked `smoke` binary aborts at load time: `dyld: __DATA_CONST segment missing SG_READ_ONLY flag` (macOS 27 / Darwin 27.2.0). v4.36.0 links a loadable binary. |
-| `lake-manifest.json` | Regenerated by `lake update`: format `1.3.0`, `packages: []`, `fixedToolchain: false`. No network access needed. |
-| `import Std` | Removed from `Qif/Syntax.lean`. It was unused, and `Qif.Syntax` now builds in 0.25 s instead of 1.0 s. A module that needs a Std data structure imports the exact submodule, e.g. `import Std.Data.HashMap`. |
-| Verification | `lake clean && lake build` completes all 18 jobs with no warnings. `lake exe smoke` prints both lines and exits with status 0. |
+| `Circuit.adjoint`, `closeFirst`/`closeAll`, negative-port closure by `U†` on borrowed qubits | Removed. `Circuit` and the machine IR `Circ` are forward-only. |
+| Work registers `r`, `s` and the closure macro | Removed. The only extra wires are the `z` zero-initialised preparation qubits introduced by register injections (`inj`) and constant kets. |
+| Machine restricted to first-order cuts for unconditional proofs | The seq-progress machine normalises **every** well-typed Q derivation, including higher-order open terms, unrestricted `assocR` and `expose`. |
+| `QifProof/Causal/*`, `QifProof/Compile/*` (conditional closure legality) | Replaced by `QifProof/Machine/*`: unconditional witness-tensor soundness and a logical-relation termination proof. |
 
-Other toolchains are installed locally (v4.28.0, v4.30.0-rc2, v4.35.0) but are not used.
-Do not change the toolchain again unless a phase hits a compiler bug. Any change must
-re-run every acceptance check in §15.
+## 3. Phase 1: the finite dagger-free compiler
 
-### 1.2 Dependencies
+### 3.1 Source
 
-No Mathlib, no Batteries, and no other external packages. Core Lean 4.36 supplies:
+`Qif/Syntax.lean`. Types `one | bit | qreg k | tensor | seq (◁) | arr (⊸)` with `Q = qreg 1`.
+Two modes: Q (pure, linear, the BV structure `seq/letSeq/awaitQ/expose/assocL/assocR/interch`,
+coherent choice `mux`, gates, injections `inj k K`, regroupings `cast`) and C (adds measurement,
+classical `cif`, basis constants, globals, and `embed` of Q). Derivations are intrinsically typed
+(`Term m Γ a`, contexts split by `Split` evidence).
 
-* `Rat` with decidable equality, which `decide +kernel` evaluates.
-* `Lean.Grind.CommRing`, `Lean.Grind.Field` (instances for `Int` and `Rat`) and the `grind`
-  ring solver. These replace Mathlib's `ring`.
-* `omega`, `simp`, `decide +kernel`, `funext`, `#guard_msgs`.
-* `List.finRange`, `List.mem_finRange`, `List.nodup_finRange`, `List.flatMap`, `List.sum`.
-  Core has no `List.sum_map_add`, so we write our own sum lemmas (§4.2).
+**Signed ports.** `Ty.pos`/`Ty.neg` count positive/negative qubit ports
+(`arr A B`: `pos = A.neg + B.pos`, `neg = A.pos + B.neg`); the signed width is
+`w(A) = pos − neg`, so `w(Q ⊸ Q) = 0` and `w(Q ⊸ (Q ⊸ Q)) = −1`.
 
-### 1.3 Axiom and trust policy (all phases)
+### 3.2 Preparation (`Qif/Machine/Prep.lean`, notes p. 2)
 
-* **Allowed axioms:** `propext`, `Quot.sound`, `Classical.choice`. `grind`, `simp` and
-  `funext` introduce them.
-* **Forbidden** in `Qif` and `QifProof`: `sorry`, `axiom`, `native_decide`,
-  `decide +native` (both add `Lean.ofReduceBool`), `@[implemented_by]` and `@[extern]` on
-  definitions that proofs mention, `unsafe`, `partial def`, and `opaque` definitions.
-  Use fuel or structural recursion where termination is not obvious. This applies to the
-  parser too, so the whole pipeline is a total Lean function.
-* **Enforcement:** `QifProof/Audit.lean` contains, for every headline theorem in §9.1,
+`Term.prep t : Term .q (Γ ++ t.zctx) A` replaces every injection by a closure over fresh qubit
+variables `t.zctx` (all of type `Q`, shared between the two arms of a choice). The result is
+injection-free and **balanced** (`Term.balanced`: `w(Γ ++ zctx) = w(A)`), which is what the
+width invariant of the machine needs. `Term.zctx_length` gives `Γ⁺ + A⁻ + z = Γ⁻ + A⁺`.
 
-  ```lean
-  /-- info: 'Qif.compile_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-  #guard_msgs in #print axioms Qif.compile_spec
-  ```
+### 3.3 Machine data (`Qif/Machine/Data.lean`, notes pp. 3–4, 9)
 
-  so `lake build` fails if the axiom footprint changes. `scripts/audit.sh` additionally
-  greps `Qif/`, `QifProof/`, `Cli/` and `Test/` for the forbidden tokens. CI runs both.
-* **Trusted computing base:** the Lean kernel; the gate-matrix definitions in
-  `Qif/Circuit/Gate.lean`, which state what the named gates are; the OpenQASM
-  pretty-printer; the CLI glue. The parser is tested but not specified. Every elaborated
-  term is type-correct by construction, so a parser bug can only produce a different
-  program, never an ill-typed one.
+Mutual inductive families, all intrinsically typed with Forded `Nat` indices:
 
-### 1.4 Library split
+* `Val A n e` — values with `n` input wires and `e` **side outputs** (wires owed to the context):
+  `unit`, `bitw`, `wire k`, `pair`, sequence values `seqv L R` (`⟨L | R⟩`), source closures
+  `lam t h ρ`, primitive gates `prim g`, regroupings `castv`, exposed closures `exposed` (`h_f`),
+  formal quote closures `formal A B`.
+* `Plan A n e` — `ret v`, `pre P T`, `post T P`, `keep k T`, `case T₀ T₁` (control is the last
+  input and is passed to the last side output).
+* `Env Γ n e` — environments.
 
-The design note says executable code uses symbolic gates while the matrix and Caus
-theory stay on the proof side. We realise this with two libraries:
+Width equation (1): `n = w(A) + e` (`Val.inv`, `Plan.inv`). The split middle width is
+`mid A n = n + A.neg − A.pos` (`mid_eq` proves `m = n − w(A) = e + w(B)`).
+`Val.quote A : Val A A.pos A.neg`, `Env.quote Γ` quote open variables (p. 9).
+`Env.split`/`Env.exch` realise context splits/exchanges by forward relabellings `πi`, `πo`.
 
-* `Qif` contains the executable compiler: syntax, circuit IR, passes, frontend, backend,
-  the exact simulator used by tests, and the `QOmega` scalars. It imports nothing from
-  `QifProof`.
-* `QifProof` contains semantics and theorems. It imports `Qif`.
-* Executables: `qifc` (CLI) and `smoke` (kept) depend on `Qif` only. `qif-test` is the
-  Lake `testDriver`. `QifProof` is a default target, so `lake build` checks every proof.
+### 3.4 Forward IR (`Qif/Machine/Circ.lean`)
 
----
+`Circ k` on `k` qubits: `id`, `gate g`, `swap a b` (block relabelling), `seq`, `par`,
+`ctrl c₀ c₁` (coherent choice on the last wire; `c₀` under `|0⟩`, `c₁` under `|1⟩`).
+There is no inverse constructor. `Circ.toCircuit` embeds into the structured `Circuit` IR.
 
-## 2. Findings from the sources
+### 3.5 Rules (`Qif/Machine/Rules.lean`, notes pp. 4–9)
 
-### 2.1 `docs/qif-machine.tex` — the circuit machine
+Rules are programs `Prog α := ret a | call (c : Cmd) (k : c.Reply → Prog α)` over six commands:
 
-**Interfaces.** Ports come from the signed type with leaves in left-to-right order:
-
-| T | T⁺ | T⁻ |
+| Command | Reply | Notes |
 |---|---|---|
-| d | d | I |
-| I (`.one`) | I | I |
-| A⊗B, A◁B | A⁺B⁺ | A⁻B⁻ |
-| A⊸B | A⁻B⁺ | A⁺B⁻ |
+| `eval t h ρ` | `Plan A n e` | evaluation of an injection-free derivation in an environment (§08) |
+| `ap f v` | `Plan B (d+n) (r+e)` | application of a function value (lam / prim / castv / exposed / formal) |
+| `bind T κ` | `Plan B (n+d) (e+f)` | linear bind (4): descends the plan tree, invokes `κ` only at `ret` leaves |
+| `invoke κ v` | `Plan B (n+d) (e+f)` | a client on a value (13 client forms: appArg, appFun, pairL/R, letUnit, letPair, letSeq, await, expose, assocL, assocR, interch, mux) |
+| `split T` | `Plan A n m × Plan B m e` | the splitting lemma (5) for `T : Plan (A ◁ B) n e` |
+| `read T` | `Circ (n + A.neg)` | reading (11): an instruction list `n + A⁻ → A⁺ + e` |
 
-`X_D = Γ⁺A⁻` and `Y_D = Γ⁻A⁺`. The oriented semantics is
-`(V_D)_{γ⁻a⁺;γ⁺a⁻} = (⟦M⟧_Hilb)_{a⁺a⁻;γ⁺γ⁻}`. Orientation only regroups indices; it
-never conjugates. The existing `Ty.ports`, `inputs` and `outputs` in `Qif/Circuit.lean`
-already match this exactly (with `.bit ↦ [2]`).
+`Cmd.rule : (c : Cmd) → Prog c.Reply` dispatches. All instruction lists are assembled from
+existing gates with `id`, `swap`, `seq`, `par`, `ctrl` only.
 
-**Value invariant (eq. 1).** A value is a unitary `C : X_D R → Y_D S` with
-`C(ψ ⊗ |0⟩_R) = V_D ψ ⊗ |0⟩_S`. The unitary acts on the *whole* space, including
-non-zero `R` inputs. The feedback construction needs this stronger form. Borrowed wires
-are folded into `R`/`S` as a common identity factor.
+### 3.6 Stack machine (`Qif/Machine/Stack.lean`, notes p. 12)
 
-**Leaves and structural rules.**
-* A variable is straight routing. Unit is the empty circuit. A gate is its own gate list.
-* `inj : n ⊸ N` uses `R = N`, `S = n` and the bijection `(i, r) ↦ (k mod N, ⌊k/N⌋)` with
-  `k = r·n + i`. Python realises it as two transposes of a two-register layout: a wire
-  swap, then an index-preserving regroup `[N,n] → [n,N]`, then a wire swap. So `inj`
-  needs no primitive of its own (§6.4).
-* `cast` uses the mixed-radix bijection `(i,j) ↦ i·m + j` for `n⊗m ≅ nm` and the empty
-  wire for `1 ≅ I`. Its direction is reversed at negative occurrences.
-* Abstraction, `await`, `expose`, associators and interchange only relabel or permute.
+`State γ` is a frame stack; `step` is a deterministic small-step function (dispatch a `call`,
+return a reply to the top frame), `runFuel` iterates it, `Prog.exec fuel p : Option γ`.
+`normalize t := call (eval t.prep _ (Env.quote (Γ ++ t.zctx))) (fun T => call (read T) ret)`
+produces the **normal list** `D : Circ (Γ⁺ + Z + A⁻)` on wires `Γ⁺ Z A⁻ → A⁺ Γ⁻`.
 
-**Strategy (page 3).** The machine runs a fixed postorder over the derivation, including
-the bodies of abstractions and both `qif` arms, in premise order: control, arm 0, arm 1.
-A cut is one of
+### 3.7 Compiler and back ends
 
-| rule | cut formula T | producer P | consumer Q |
-|---|---|---|---|
-| `M N` | the **argument type** A | `N : A` | `M : A ⊸ Z` with its domain exposed |
-| `let x⊗y = M in N` | A⊗B | M | N |
-| `let x◁y = M in (N₁ ◁ N₂)` | A◁B | M | `N₁ ⊗ N₂` in parallel |
+* `Qif/Compiler.lean`: `compileQ fuel t : Except String (Compiled Γ a)` runs the machine;
+  `arrange` reorders the normal list to the boundary layout `Γ⁺ a⁻ Z → Γ⁻ a⁺`;
+  `Compiled` = {`z`, `list : Circ (cwidth Γ a z)`, `balance`}; `Compiled.circ` is the structured
+  circuit `inputs Γ a ++ qs z → outputs Γ a`. `pipeline` (C mode) = `dilate` → optional
+  `simplify` → `compileQ`; `pipelineQ` (Q mode).
+* `Qif/Circuit/Lower.lean`: `lower : Circuit xs ys → Except String FlatCircuit` — flat qubit
+  gate lists with polarity controls `ctrls : List (Nat × Bool)`; block swaps, regroupings and
+  parallel composition are free relabellings.
+* `Qif/Qasm.lean` (OpenQASM 3.0), `Qif/Viz.lean` (ASCII/SVG), `Qif/Sim.lean` +
+  `Qif/Simulate.lean` (exact `ℚ(ζ₈)` simulator), `Qif/Channel.lean` (channel/Choi views),
+  `Qif/Frontend/*` (concrete syntax), `Cli.lean` (`qifc`), `Main.lean` (`smoke`).
 
-The cut first connects **all** of `T⁺` by ordinary composition (P runs first). This gives
-`U : X W → Y W` with `W = T⁻`. It then closes the pending negative leaves **one at a
-time in leaf order** with the gate macro. A first-order T has no pending leaves.
+## 4. Phase 1: proof architecture and headline theorems
 
-**The close macro (eq. 4).** In execution order:
-`U_{data,s} ; U†_{data,t} ; SWAP_{s,t} ; U_{data,t}`.
+### 4.1 Witness tensors (`QifProof/Machine/Witness.lean`, notes pp. 13–14)
 
-* **Lemma 1:** if `U` is unitary and `W_in` cannot signal to `W_out` (eq. 3,
-  `U†(I_Y ⊗ a)U = b_a ⊗ I_W`), the macro equals `F ⊗ I_s ⊗ I_t` with `F = Σᵢ U_{ii}`.
-  The identity holds on the entire borrowed space, so `F` is unitary.
-* **Lemma 3:** at every link step the selected pair satisfies eq. 3. The proof uses the
-  causal invariant (eq. 5) on `Caus[CPM]`, Lemma 2 (oriented tests are trace-preserving),
-  and closure of a single leaf with an arbitrary channel K. The boxed remark is
-  essential: a joint channel on several negative leaves need not be an endomorphism of
-  T, so the machine must close **exactly one leaf per step**.
+`Val.W`, `Plan.W`, `Env.W : List Bool → Asn A → List Bool → K` (inputs, type assignment, side
+outputs) and `Client.ker`. Key lemmas: `Plan.W_pre/post/keep/case` (relabelling through
+`IsPerm` instruction lists), `seqIntro_W`, `Val.W_quote`/`Env.W_quote` (quotes are Kronecker
+deltas), `Env.split_spec`, `Env.exch_spec`.
 
-**Coherent control (eq. 2).** The arms `B_b : X R_b → Y S_b` are padded with
-`r = lcm(r₀, r₁)`, `k_b = r / r_b`, `s = s_b·k_b` (independent of b), using the
-lexicographic identification `R ≅ R_b ⊗ ℂ^{k_b}`. Then
-`𝓑 = B̂₀ ⊗ |0⟩⟨0| + B̂₁ ⊗ |1⟩⟨1|` with the control **last**.
+### 4.2 Specifications and soundness (`QifProof/Machine/Spec.lean`, `Sound*.lean`)
 
-* Lowering runs arm 0 controlled on 0, then arm 1 controlled on 1, including the
-  permutations local to each arm. A permutation local to one arm must itself be
-  controlled.
-* On zero work both arms return `|0⟩_S`, so interference survives.
-* In the optional qudit rule the control space is split as `D₀ ⊕ D₁` and the arms are
-  combined by a direct sum on sector registers.
+`Cmd.Spec c r` states the witness equation of each command (eval: `T.W = Σ_γ ρ.W · ⟦t⟧`;
+ap/bind/invoke: sums over the intermediate assignment; split: the middle bit-sum (5);
+read: `D.amp (bits α⁺ ++ o) (i ++ bits α⁻) = T.W i α o`). `Prog.WP` is the weakest
+precondition; `Runs p a` is the big-step run relation; `Runs.sound` lifts per-rule proofs to
+every run. Per-rule theorems: `evalRule_wp` (`SoundEval`), `apRule_wp` (`SoundAp`),
+`bindRule_wp`, `splitRule_wp`, `readRule_wp` (`SoundPlan`), `invokeRule_wp` (`SoundInvoke`).
 
-**Termination and cost.**
-* A leaf returns in 1 step.
-* A rule with k > 0 children costs `k + 2` plus its children's costs.
-* A cut adds `|T⁻| + 1`.
-* Circuit length at a cut with p pending pairs is at most `3^p L + (3^p − 1)/2`.
-  This is exponential, and the note does not claim a polynomial bound.
+### 4.3 Termination (`QifProof/Machine/Good.lean`, notes pp. 10–11)
 
-**Example.** `(λf. f x) G` has a single pending pair. The four gates map
-`|x,s,t⟩ ↦ |Gx,s,t⟩` on arbitrary basis data.
+Logical relation `GoodV` by recursion on the type (at `A ⊸ B`: every application to a good
+argument runs to a good plan), `PAll` on plan leaves, `EnvGood`, `ClientGood`; the auxiliary
+lemmas for binding, splitting and the boundary; the fundamental lemma; and
+`normalize_runs t : ∃ D, Runs (normalize t) D` for **every** Q derivation.
 
-**Implementation consequences.**
-1. `compile` is a total structural recursion on derivations. The small-step machine is a
-   separate, provably equivalent artefact (§8.2).
-2. The cut layout puts the pending block `T⁻` first, so `closeFirst` always closes the
-   leading wire, as in Python `close_first`.
-3. Work registers are single packed wires of dimension `r` and `s`, as in Python
-   `Value(u, r, s)`.
+### 4.4 Small steps (`QifProof/Machine/Exec.lean`, notes p. 12)
 
-### 2.2 `docs/qcqc-qif-design.md` — measurement, classical control, globals
+`State.step_deterministic`, `State.step_eq_none_iff` (progress: a state is stuck iff final),
+`exec_of_runs` (a run is reached by the executor for all large fuel), `exec_eq_of_runs`,
+`Runs.unique`.
 
-**Modes.**
-* **Q-mode** `Δ ⊢Q M : P` is pure LICS. It has no `meas`, no `Bool` and no globals.
-  `inj` is kept.
-* **C-mode** `Γ ; Δ ⊢C M : A` adds `meas`, classical `if` (first-order result only),
-  global instantiation, `embed` (Q into C) and Bool.
-* A C value of Bool-free type can be bound to a linear variable and then used inside Q.
-  The design does not require that channel to be unitary.
+### 4.5 Bridges
 
-**`qif` and dialects.** There is one internal form, `Mux(c, arm0, arm1) : P ◁ 2`, with
-disjoint control and arm contexts and arms that share Δ exactly. Each dialect decides
-which source branch goes where; the elaborator never guesses from types:
+`PrepSem.lean` (`sem_prep`: the prepared derivation on `|0⟩` preparation inputs has the
+original tensor), `Bridge.lean` (bits of context assignments, `arrange_amp`,
+`Compiled.circ_denote`), `LowerOk.lean` (`Compiled.lower_ok`: lowering always succeeds),
+`QifProof/Circuit/Lower.lean` (`lower_denote`), `QifProof/Semantics/Adequacy.lean`
+(`cpm_eq_dilate`), `QifProof/Semantics/Simplify.lean` (`sem_simplify`).
 
-| input | elaboration |
+### 4.6 Headline theorems (`QifProof/Machine/Root.lean`, `DaggerFree.lean`)
+
+| Theorem | Statement (informal) |
 |---|---|
-| LICS `qif c then t else e` | `Mux(c, t, e)` |
-| new `qif c then t else e` | `Mux(c, e, t)` |
-| QC-QC (arXiv paper) first-order `qif c then t else e` | `swap(await(Mux(c, e, t)))` of type `2 ⊗ P` |
-
-Negative examples: `await (qif c then X else I)` (premature await) and branches that bind
-mismatched linear variables.
-
-**Syntactic dilation.** The dilated term has the form
-`Δ♯, α⃗ : 2, ζ⃗ : (2 ⊸ I) ⊢Q M♯ : A♯`.
-
-* `ζ : 2⊸I` has no positive port and one negative port, so it becomes a physical output
-  wire. No discard gate is ever inserted.
-* There are three kinds of wire:
-
-  | wire | input side | output side |
-  |---|---|---|
-  | Program | supplied by the caller | returned or external argument ports |
-  | Environment | α prepared as `|1⟩` | ζ may be entangled with the input; traced at the end |
-  | Work | zero for `inj`, possibly borrowed for `close` | returned to zero or to the borrowed state |
-
-  ζ must never be checked for cleanliness.
-
-* **meas:** CX from the input onto a fresh α. The original wire is the Bool; the copy
-  goes to ζ. Because α is `|1⟩`, the record is the complement of the input.
-* **global:** every instantiation gets fresh environment IDs. Within one binding the IDs
-  are shared across the `qif` arms, and substitution never renumbers them.
-* **classical if:** a Mux on the Bool representation, `await` of the first-order result,
-  and the control sent to a fresh ζ. The global padding:
-  1. Make the two arms' environments disjoint and take the union.
-  2. Give each α a dedicated extra output; the arm that does not use it routes it there.
-  3. Fill the used α's extra output and the unused ζ's with constant pure states
-     (`I ≅ 1` with `inj`).
-* **Bool boundary:** inputs are diagonal states; only classical outputs are read out.
-
-**Simplify.**
-`let h ◁ q = Mux(c, t, e) in (h x ◁ q) → Mux(c, t x, e x)`, followed by β-reduction.
-* It runs as a single left-to-right pass and never re-applies itself to generated
-  subtrees.
-* A size budget triggers a fallback to the original subtree, so progress never depends on
-  the optimisation.
-
-**Adequacy target.**
-`⟦M⟧_CPM(ρ) = r_A(Tr_ζ[V(s_Δ(ρ) ⊗ |1…1⟩⟨1…1|_α)V†])` for first-order boundaries.
-* For higher-order intermediate terms, the comparison model interprets seq as tensor.
-
-**Integration values.** SWITCH of the Z-dephaser and the X-dephaser, with control `|+⟩`
-and target `|0⟩`:
-* Measuring the control in the X basis gives `P(+) = 3/4`.
-* Deliberately swapping the environment order in one arm gives `1/2`, while staying
-  trace-preserving.
-
-| case | closures | instruction records |
-|---|---|---|
-| higher-order | 3 | 934 |
-| simplified | 0 | 44 |
-
-### 2.3 `python/qif_machine.py` and `python/qcqc_bridge.py`
-
-* **Conventions.**
-  * Registers are big-endian.
-  * Free variables are sorted by name, followed by the result ports and then the
-    auxiliary register.
-  * `Value(u, r, s)` packs all work into one register per side.
-* **`close_first(u, w)`.**
-  * Closes the leading `w` port; the output layout is `[rest, s, t]`.
-  * The SWAP is realised as a relabelling. `U_s; U†_t; U_s; relabel` equals the tex form
-    `U_s; U†_t; SWAP; U_t`.
-* **`start_cut`.**
-  * Q always has the boundary of a curried consumer.
-  * For `let_seq` it is `parallel(N₁, N₂)` abstracted over both binders.
-  * Its output layout is `["w!"] + ctx + ["."] + work`.
-* **`controlled`.** Implements the lcm padding with `idle(right = r // r_b)`, then
-  `controlled(0)` and `controlled(1)`.
-* **`qcqc_bridge.py`.**
-  * A hand dilation; each dephaser uses one environment bit.
-  * The environment-basis rotations are `H` for f and `diag(1, i)·H` for g.
-  * The "wrong order" corruption swaps `zf` and `zg` in the control-0 block.
-* **Regression suite (16 terms + 2 closure checks + 1 negative test).** Ported in §12.2.
-
-### 2.4 Review of the current Lean skeleton
-
-| Item | Verdict | Change |
-|---|---|---|
-| `Ty` (one, bit, qudit d h, tensor, seq, arr) | keep | Add `deriving DecidableEq` (works with the proof field, Appendix A). |
-| `Ty.ports`, `inputs`, `outputs` | keep | Same polarity as the tex table. |
-| `Exchange : Ctx → Ctx → Type` | keep, as requested | Still the explicit permutation constructor `exch`. |
-| Context splitting by `Γ ++ Δ` in `Term` indices | **replace** with `Split Γ Γ₁ Γ₂ : Type` | Lean 4.36 cannot pattern-match the simplify redex under `++` indices: *"Dependent elimination failed: Failed to solve equation `a.arr b :: Δ = List.append Γ Δ`"*. With `Split` the same match compiles and the rewrite is a total function (Appendix A.4). `Split` is data, so the order of every context is still determined. |
-| `mux` arms share the ordered Δ | keep | |
-| `Circuit.ctrl : Circuit xs xs → …` | **replace** | Arms are `X R_b → Y S_b` with `X ≠ Y` as port lists. The new primitive is `mux : Circuit xs ys → Circuit xs ys → Circuit (xs++[2]) (ys++[2])`, with the control last. `ctrl` becomes a derived definition. |
-| `muxGate` (control first in, last out) | keep as a derived example | Phase 3 proves its exact matrix, including phases. |
-| `Compiled.workIn/workOut : Ports` | **change** to `r s : Nat` (one packed register each) | Matches eq. 1 and Python. The `lcm` padding works on one register. |
-| `Dilated` | keep, as specified | `body : Term .q (Γ.map eraseBit ++ replicate nIn Q ++ replicate nOut sink) a.eraseBit`. |
-| `Passes` record | drop | Replaced by real functions (§8). |
-
-### 2.5 Open points, checked against local manuscripts (Batch A)
-
-Both Phase 1 questions were settled from local copies under `~/ai-lab`, which were read
-only.
-
-1. **Hirata–Tsukada (LICS 2026, LIPIcs.LICS.2026.57).** Numbering is from the text
-   extraction `Study of Skill/…/preflight/scratch/causality.txt`, lines 943–1078. The same
-   material in LaTeX is in `thesis-agent-notes/…/chapters/qif-ho/cat-sem.tex`.
-   * **Def. 17.** For an additive precausal C, `c* = {π | ∀ρ ∈ c. π∘ρ = id_I}`.
-     * `c` is *closed* if `c** = c`.
-     * `c` is *flat* if invertible multiples of the canonical state and effect lie in
-       `c` and `c*`.
-     * `Caus[C]` objects are pairs `(A, c_A)` with `c_A` closed and flat. Morphisms map
-       `c_A` into `c_B`.
-   * **18 is a Proposition** (ref. [34] of the paper). `Caus[C]` is ∗-autonomous with
-     products: `I = (I, {id})`, `A* = (A, c_A*)`, `c_{A⊗B} = {ρ_A ⊗ ρ_B}**`.
-     * There is no separate definition of ⊸. It is `(A ⊗ B*)*`, as in §9.4.
-   * **Def. 20.** `CausHilb` has objects `(n, c)` with `c ⊆ CPM(1, n)` closed and flat. Its
-     morphisms are Hilbert-space maps whose doubling preserves `c`.
-   * **Thm. 27** (ref. [50]). `Caus[C]` is a BV-category with
-     `c_{A◁B} = {h | ∀π,π' ∈ c_B*. (id_A⊗π)∘h = (id_A⊗π')∘h ∈ c_A}`.
-     * This set is already closed, so the outer double polar of the §9.4 candidate is
-       redundant in `Caus`.
-     * For `B = 2` we have `c_2* = {tr}`, so the clause is exactly
-       `Φ ∈ c_{A◁2} ↔ tr₂ Φ ∈ c_A`: the `mux` case of §9.4.
-   * **Convention clash, to fix in P5/P6.** The paper disagrees with itself about which
-     basis state selects *then*:
-     * §1 and Example 13 (`qif x then U y else y` is
-       `CU = |1⟩⟨1|⊗U + |0⟩⟨0|⊗id`) put *then* on `|1⟩`.
-     * Example 9 (`SWITCH = qif x then g∘f else f∘g`) together with Example 14
-       (`α|0⟩⊗gf + β|1⟩⊗fg`) put *then* on `|0⟩`.
-     * The IR is neutral (`mux arm₀ arm₁` runs `arm_b` on `|b⟩`), so the compiler must
-       choose one convention and cite its source.
-2. **Classical-if ancilla adjustment of the QC-QC arXiv paper.** Source: the operational
-   semantics chapter of the arXiv paper, figure `fig:procedural:syntactic-dilation` and the
-   accompanying prose.
-   ```
-   M ⇝ M' (vin, vout)    Bᵢ ⇝ Bᵢ' (vinᵢ, voutᵢ)    |vin₁|−|vout₁| = |vin₂|−|vout₂| = |voutC|−|vinC|
-   cif M B₁ B₂ ⇝ let x⊗y = qif M' (vout₂ voutC := vin₂ vinC; B₁')
-                                  (vout₁ voutC := vin₁ vinC; B₂') in (outD := x); y
-   ```
-   * Each branch passes the other branch's ancilla channels, plus a fresh balancing pair
-     `vinC/voutC`, straight through.
-   * `|1⟩` and `true` dilate to a fresh input channel.
-   * The classical control leaves through a fresh output `outD`.
-   * Balance follows from the type-balance constraint `|A|`.
-
-   This is a special case of the global padding of §2.2, so the plan is unchanged.
-   Variants with typos appear in `appendix/lang.tex` (454–475) and `appendix/proof.tex`
-   (433–441, 784–856).
-3. **qcase (qudit sectors).** Still optional (§15, P13). The matrix-level direct sum
-   `Mat.dsum` now exists (`QifProof/Linear/DSum.lean`).
-
----
-
-## 3. Exact scalars
-
-### 3.1 Decision
-
-The scalar field is **K = ℚ(ζ₈) = ℚ(√2, i)**. An element is four rationals in the basis
-`1, ω, ω², ω³`, with `ω = e^{iπ/4}` and `ω⁴ = −1`:
-
-```lean
--- Qif/Algebra/QOmega.lean   (executable, in library `Qif`)
-@[ext] structure QOmega where
-  a : Rat
-  b : Rat
-  c : Rat
-  d : Rat          -- a + b ω + c ω² + d ω³
-  deriving DecidableEq, Repr
-```
-
-Multiplication is polynomial multiplication modulo `x⁴ + 1`:
-```
-(xy).a = xa ya − xb yd − xc yc − xd yb
-(xy).b = xa yb + xb ya − xc yd − xd yc
-(xy).c = xa yc + xb yb + xc ya − xd yd
-(xy).d = xa yd + xb yc + xc yb + xd ya
-```
-
-Complex conjugation is `ω ↦ ω⁷ = −ω³`, which gives `star ⟨a,b,c,d⟩ = ⟨a, −d, −c, −b⟩`.
-The constants are
-
-| constant | value | coordinates |
-|---|---|---|
-| i | ω² | `⟨0,0,1,0⟩` |
-| √2 | ω − ω³ | `⟨0,1,0,−1⟩` |
-| 1/√2 | | `⟨0,½,0,−½⟩` |
-
-Every field operation we need is closed in ℚ(ζ₈). Equality is structural (four
-canonical `Rat`s), so it is decidable and `decide +kernel` evaluates it (Appendix A.2).
-
-### 3.2 Closure check: every scalar the compiler or tests can produce
-
-| Source | Entries | In K? |
-|---|---|---|
-| X, Z, CX, CZ, SWAP, CCX, `xd` (qudit shift), routing, regroup, `inj`, `cast` | 0, ±1 | ✓ |
-| H | ±1/√2 | ✓ |
-| Y, S, S† | ±i | ✓ |
-| T, T† | ω, ω̄ = −ω³ | ✓ |
-| `mux` / ctrl / padding | block-diagonal of the above | ✓ |
-| close macro | U, U† (K is closed under `star`), SWAP | ✓ |
-| environment rotations in `qcqc_bridge` | H, diag(1, i)·H | ✓ |
-| probabilities \|z\|² | ℚ(√2) ⊂ K; the test values 3/4 and 1/2 are rational | ✓ |
-| Kraus/Choi matrices | products of amplitudes | ✓ |
-| maximally mixed state 1/d and `1/dim` normalisations (proofs) | ℚ ⊂ K, works for any d (qutrits too) | ✓ |
-| qudit Fourier or clock gates for d ∉ {1, 2, 4, 8} | need ζ_d | ✗ — not offered. Qudit gates are permutations and 8th-root phases. The generic `Scalar` class (§3.3) allows a later drop-in `ℚ(ζ_N)`. |
-
-### 3.3 Generic scalar class (proof side is generic; execution uses `QOmega`)
-
-All of the linear algebra, semantics and theorems are stated over an arbitrary `K` with
-the class below. They are therefore valid over any such field, including ℂ, by base
-change. `QOmega` is the instance used for execution and for `decide`.
-
-```lean
--- Qif/Algebra/Scalar.lean
-class Scalar (K : Type) extends Lean.Grind.CommRing K where
-  star      : K → K
-  star_star : ∀ a, star (star a) = a
-  star_add  : ∀ a b, star (a + b) = star a + star b
-  star_mul  : ∀ a b, star (a * b) = star a * star b
-  star_one  : star 1 = 1
-  ofRat     : Rat → K                         -- K is a ℚ-algebra
-  ofRat_add : ∀ p q, ofRat (p + q) = ofRat p + ofRat q
-  ofRat_mul : ∀ p q, ofRat (p * q) = ofRat p * ofRat q
-  ofRat_one : ofRat 1 = 1
-  ofRat_zero : ofRat 0 = 0
-  star_ofRat : ∀ q, star (ofRat q) = ofRat q
-
-class CliffordT (K : Type) [Scalar K] where
-  ω          : K
-  ω_pow4     : ω ^ 4 = -1
-  star_ω     : Scalar.star ω = -(ω ^ 3)
--- derived: i := ω^2, sqrt2 := ω - ω^3, invSqrt2 := sqrt2 * ofRat (1/2)
-```
-
-Engineering notes (verified, Appendix A.3):
-* The `Lean.Grind.CommRing QOmega` instance needs component simp lemmas for `0`, `1`,
-  `OfNat`, `+`, `−`, `neg`, `*` and the `•` actions.
-* Do **not** declare separate `Zero`/`One` instances. Use one `OfNat QOmega n` family,
-  otherwise `simp` leaves `(1 : QOmega).a` stuck.
-* After that, every ring law is `ext <;> simp <;> grind` (macro `qo`). The `star`
-  automorphism laws are proved the same way.
-* Generic lemmas over `[Lean.Grind.CommRing K]` go through with `grind` directly.
-  The finite-sum library of §4.2 is already validated this way.
-
-**Rejected alternatives:**
-* **Dyadic `ℤ[ω, ½]`:** needs a localisation or a normal form, which complicates the
-  ring-law proofs, and it has no `1/3` for qutrit maximally mixed states.
-* **Integer matrices with a global `√2^k` denominator:** makes the statements of
-  unitarity and of probabilities awkward.
-* **`Float`:** cannot be used in proofs.
-* **Real/Complex axioms:** not available without Mathlib, and banned in any case.
-
----
-
-## 4. Linear-algebra layer (`QifProof/Linear/*`, computable)
-
-### 4.1 Ports and bases
-
-```lean
-abbrev Ports := List Nat                     -- each entry = wire dimension (≥ 1 in practice)
-
-def Basis : Ports → Type                      -- big-endian mixed radix, matches Python
-  | []      => Unit
-  | d :: ds => Fin d × Basis ds
-
-def Basis.all : (xs : Ports) → List (Basis xs)            -- lexicographic enumeration
-theorem Basis.mem_all (b : Basis xs) : b ∈ Basis.all xs
-theorem Basis.nodup_all : (Basis.all xs).Nodup
-instance : DecidableEq (Basis xs)                          -- by recursion (Appendix A.3)
-def Basis.append : Basis xs → Basis ys → Basis (xs ++ ys)
-def Basis.split  : Basis (xs ++ ys) → Basis xs × Basis ys  -- inverse pair + lemmas
-def Basis.zero   : (xs : Ports) → (∀ d ∈ xs, 0 < d) → Basis xs
-def Basis.flat   : Basis xs → Fin xs.prod                 -- big-endian index
-def Basis.unflat : Fin xs.prod → Basis xs                 -- inverse; used by `regroup`
-def Basis.cast   : xs = ys → Basis xs → Basis ys          -- with simp lemmas
-```
-
-### 4.2 Finite sums (`QifProof/Algebra/Sum.lean`)
-
-```lean
-def lsum [Lean.Grind.CommRing K] (l : List α) (f : α → K) : K := l.foldr (fun a s => f a + s) 0
-def bsum (xs : Ports) (f : Basis xs → K) : K := lsum (Basis.all xs) f
-```
-
-Required lemmas:
-* `lsum_add`, `lsum_mul_left`, `lsum_comm` — already proved in the probe (Appendix A.5).
-* `lsum_zero`, `lsum_neg`, `lsum_mul_right`, `lsum_star`.
-* `lsum_delta` (uses `nodup` + `mem`): `bsum xs (fun b => if b = b₀ then f b else 0) = f b₀`.
-* `bsum_append` (Fubini over `split`).
-* `bsum_reindex` (any bijection, given as an inverse pair).
-
-### 4.3 Matrices (`QifProof/Linear/Mat.lean`)
-
-```lean
-def Mat (K : Type) (xs ys : Ports) := Basis ys → Basis xs → K   -- rows = outputs, cols = inputs
-namespace Mat
-def mul  (B : Mat K ys zs) (A : Mat K xs ys) : Mat K xs zs      -- B ∘ A
-def id   (xs) : Mat K xs xs
-def adj  (A : Mat K xs ys) : Mat K ys xs := fun x y => star (A y x)
-def conj (A : Mat K xs ys) : Mat K xs ys
-def kron (A : Mat K xs ys) (B : Mat K us vs) : Mat K (xs ++ us) (ys ++ vs)
-def blk  (U : Mat K (w :: xs) (w :: ys)) (i j : Fin w) : Mat K xs ys := fun y x => U (i, y) (j, x)
-def ptrace1 (U : Mat K (w :: xs) (w :: ys)) : Mat K xs ys := fun y x => lsum (List.finRange w) fun i => U (i, y) (i, x)
-def ofBij (σ : Basis xs → Basis ys) : Mat K xs ys                 -- permutation matrices
-def e0 (n : Nat) : Mat K [] [n]                                   -- the column |0⟩
-def beq [DecidableEq K] (A B : Mat K xs ys) : Bool                -- for `decide +kernel`
-def Isometry (A : Mat K xs ys) : Prop := A.adj.mul A = id xs
-def Unitary  (A : Mat K xs ys) : Prop := Isometry A ∧ A.mul A.adj = id ys
-end Mat
-```
-
-Lemma set:
-* Algebraic laws: `mul_assoc`, `id_mul`, `mul_id`, `adj_adj`, `adj_mul`, `adj_id`,
-  `kron_mul_kron`, `adj_kron`, `kron_id`.
-* `kron_assoc` and `kron_swap`, stated up to explicit `Basis` reindexing.
-* `Unitary.mul`, `Unitary.kron`, `Unitary.adj`.
-* `beq_iff`.
-* Block calculus for the close macro: `blk_mul`, `blk_adj`, `mul_eq_of_blk`.
-
-### 4.4 Superoperators (`QifProof/Linear/Super.lean`)
-
-Superoperators use the natural (Liouville) representation, so composition is `Mat.mul`.
-
-```lean
-abbrev Op K xs := Mat K xs xs
-def SupOp (K) (xs ys : Ports) := Mat K (xs ++ xs) (ys ++ ys)      -- vec(ρ) row-major: (i,j) ↦ i ++ j
-def SupOp.ofMat (V : Mat K xs ys) : SupOp K xs ys := Mat.kron V V.conj   -- ρ ↦ VρV†
-def SupOp.apply (Φ : SupOp K xs ys) (ρ : Op K xs) : Op K ys
-def SupOp.kraus (Ks : List (Mat K xs ys)) : SupOp K xs ys
-def tr (ρ : Op K xs) : K
-def ptraceR (ys zs) : Op K (ys ++ zs) → Op K ys                    -- trace out a suffix
-def SupOp.loop1 : SupOp K (w :: xs) (w :: ys) → SupOp K xs ys       -- feed output w into input w
-def TP (Φ : SupOp K xs ys) : Prop := ∀ ρ, tr (Φ.apply ρ) = tr ρ
-def choi (Φ : SupOp K xs ys) : Op K (ys ++ xs)
-```
-
----
-
-## 5. Syntax (`Qif/Syntax/*`)
-
-### 5.1 Types
-
-```lean
-inductive Mode | q | c   deriving DecidableEq, Repr
-inductive Ty where
-  | one | bit
-  | qudit (d : Nat) (positive : 0 < d)
-  | tensor (a b : Ty) | seq (a b : Ty) | arr (a b : Ty)
-  deriving DecidableEq, Repr
-abbrev Q : Ty := .qudit 2 (by decide)
-abbrev sink : Ty := .arr Q .one
--- kept: Ty.quantum, Ty.fo, Ty.eraseBit, Ty.ports, inputs, outputs
-def Mode.admits : Mode → Ty → Bool | .q, a => a.quantum | .c, _ => true
-inductive TyIso : Ty → Ty → Type    -- refl | symm | trans | quditMul n m : (qudit n ⊗ qudit m) ≅ qudit (n*m)
-                                    -- | unitQudit : one ≅ qudit 1 | congruence in ⊗, ◁, ⊸ (contra in domain)
-```
-
-### 5.2 Contexts: `Split` and `Exchange` (both in `Type`)
-
-```lean
-abbrev Ctx := List Ty
-/-- `Split Γ Γ₁ Γ₂` : Γ is an order-preserving interleaving of Γ₁ and Γ₂. -/
-inductive Split : Ctx → Ctx → Ctx → Type where
-  | nil   : Split [] [] []
-  | left  : Split Γ Γ₁ Γ₂ → Split (a :: Γ) (a :: Γ₁) Γ₂
-  | right : Split Γ Γ₁ Γ₂ → Split (a :: Γ) Γ₁ (a :: Γ₂)
-inductive Exchange : Ctx → Ctx → Type   -- unchanged: refl | swap | keep | comp
--- library: Split.comm, Split.reassoc (validated, Appendix A.4), Split.nilLeft/nilRight,
---          Split.appendL (Γ₁ ++ Γ₂ canonical split), Split.ports (block permutation data)
-```
-
-**Positions are resources.** A variable is identified by its position in the context.
-Each typing rule records with `Split` exactly where the variables of each premise sit.
-Exchange stays an explicit constructor; the elaborator uses it to bring a λ-bound
-variable to the head. Exchange is admissible anyway, by `Term.permute`.
-
-### 5.3 Terms (complete constructor set)
-
-```lean
-inductive Term : Mode → Ctx → Ty → Type where
-  -- mode-polymorphic structure
-  | var     (a : Ty) (h : m.admits a = true)                         : Term m [a] a
-  | unit                                                            : Term m [] .one
-  | exch    : Exchange Γ Δ → Term m Γ a                             → Term m Δ a
-  | lam     : Term m (a :: Γ) b                                     → Term m Γ (.arr a b)
-  | app     : Split Γ Γ₁ Γ₂ → Term m Γ₁ (.arr a b) → Term m Γ₂ a    → Term m Γ b
-  | pair    : Split Γ Γ₁ Γ₂ → Term m Γ₁ a → Term m Γ₂ b             → Term m Γ (.tensor a b)
-  | letUnit : Split Γ Γ₁ Γ₂ → Term m Γ₁ .one → Term m Γ₂ c         → Term m Γ c
-  | letPair : Split Γ Γ₁ Γ₂ → Term m Γ₁ (.tensor a b) → Term m (a :: b :: Γ₂) c → Term m Γ c
-  -- Q only: LICS primitives and BV structure
-  | gate    (g : Gate)                                              : Term .q [] (.arr g.ty g.ty)
-  | inj     (n N : Nat) (hn : 0 < n) (h : n ≤ N)                    : Term .q [] (.arr (.qudit n hn) (.qudit N (by omega)))
-  | cast    : TyIso a b                                             → Term .q [] (.arr a b)
-  | seq     : Split Γ Γ₁ Γ₂ → Term .q Γ₁ a → Term .q Γ₂ b           → Term .q Γ (.seq a b)
-  | letSeq  : Split Γ Γ₁ Γ₂ → Split Γ₂ Δ Θ → Term .q Γ₁ (.seq a b) →
-              Term .q (a :: Δ) c → Term .q (b :: Θ) d               → Term .q Γ (.seq c d)
-  | await   : a.fo = true → Term .q Γ (.seq a b)                    → Term .q Γ (.tensor a b)
-  | expose  : c.fo = true → Term .q Γ (.arr a (.seq b c))           → Term .q Γ (.seq (.arr a b) c)
-  | assocL  : Term .q Γ (.seq (.seq a b) c)                         → Term .q Γ (.seq a (.seq b c))
-  | assocR  : Term .q Γ (.seq a (.seq b c))                         → Term .q Γ (.seq (.seq a b) c)
-  | interch : Term .q Γ (.tensor (.seq a c) (.seq b d))             → Term .q Γ (.seq (.tensor a b) (.tensor c d))
-  | mux     : Split Γ Γ₀ Δ → Term .q Γ₀ Q → Term .q Δ a → Term .q Δ a → Term .q Γ (.seq a Q)   -- arm0, arm1
-  -- C only: QC-QC (arXiv paper)
-  | embed   : Term .q Γ a                                           → Term .c Γ a
-  | meas                                                            : Term .c [] (.arr Q .bit)
-  | bconst  (b : Bool)                                              : Term .c [] .bit
-  | cif     : a.fo = true → Split Γ Γ₀ Δ → Term .c Γ₀ .bit →
-              Term .c Δ a → Term .c Δ a                             → Term .c Γ a       -- else-arm = false
-  | glob    (name : String) (body : Term .c [] a)                   : Term .c [] a
-```
-
-Notes:
-* **`glob`.** A use of a closed `def` carries its body inline, so the Lean runtime shares
-  it and the name is kept for printing and memoisation. Every occurrence is a fresh
-  instantiation, so fresh environment IDs fall out of the positional design. A linear
-  `let f = glob … in …` gives the sharing between the arms of a `qif`.
-* **`cif`** arm order is `(false, true)`, i.e. `(else, then)`, in every dialect.
-  `bconst true` dilates to `|1⟩` and `bconst false` to `|0⟩`.
-* **C-mode seq.** C-mode has no `seq` or `letSeq` over types containing Bool. A pure seq
-  value is reached through `embed`, as the design requires.
-* **qcase** (optional, P13): `qcase : Split Γ Γ₀ Δ → Term .q Γ₀ (.qudit (m+n) _) →
-  Term .q (.qudit m _ :: Δ) (.seq a (.qudit m _)) → Term .q (.qudit n _ :: Δ) (.seq a
-  (.qudit n _)) → Term .q Γ (.seq a (.qudit (m+n) _))`.
-* **Gates.** `Gate.ty` is `Q`, `Q⊗Q` or `Q⊗Q⊗Q` for qubit gates and `qudit d` for `xd`.
-  The positive ports of `g.ty` are exactly `g.ports` (lemma).
-
-### 5.4 Programs
-
-```lean
-structure Program where
-  dialect : Dialect                       -- lics | new | qcqc
-  defs    : List (String × (a : Ty) × Term .c [] a)   -- in definition order, already inlined
-  main    : (a : Ty) × Term .c [] a
-```
-
----
-
-## 6. Circuit IR (`Qif/Circuit/*`, executable)
-
-### 6.1 Gates
-
-```lean
-inductive Gate where
-  | x | y | z | h | s | sdg | t | tdg          -- on [2]
-  | cx | cz | swap                              -- on [2,2]
-  | ccx                                         -- on [2,2,2]
-  | xd (d k : Nat)                              -- |i⟩ ↦ |i+k mod d⟩ on [d]
-  deriving DecidableEq, Repr
-def Gate.ports : Gate → Ports
-def Gate.ty    : Gate → Ty
-def Gate.adj   : Gate → Gate                    -- s ↔ sdg, t ↔ tdg, xd d k ↦ xd d (d - k % d), others self
-def Gate.mat [Scalar K] [CliffordT K] : (g : Gate) → Mat K g.ports g.ports   -- (QifProof side)
-theorem Gate.unitary  (g) : (g.mat (K := K)).Unitary
-theorem Gate.mat_adj  (g) : g.adj.mat = (g.mat (K := K)).adj
-```
-
-### 6.2 Structured circuits
-
-```lean
-inductive Circuit : Ports → Ports → Type where
-  | id      (xs : Ports)                                  : Circuit xs xs
-  | gate    (g : Gate)                                    : Circuit g.ports g.ports
-  | bswap   (xs ys : Ports)                               : Circuit (xs ++ ys) (ys ++ xs)   -- block swap
-  | regroup (xs ys : Ports) (h : xs.prod = ys.prod)       : Circuit xs ys   -- identity on the flat index
-  | comp    : Circuit xs ys → Circuit ys zs               → Circuit xs zs
-  | par     : Circuit xs ys → Circuit us vs               → Circuit (xs ++ us) (ys ++ vs)
-  | mux     : Circuit xs ys → Circuit xs ys               → Circuit (xs ++ [2]) (ys ++ [2])  -- arm0 | arm1, control last
-  | adjoint : Circuit xs ys                               → Circuit ys xs
-```
-
-* **Invariant.** `xs.prod = ys.prod` for every circuit (`Circuit.prod_eq`). All the
-  constructors preserve it.
-* **Semantics.** `Circuit.denote : Circuit xs ys → Mat K xs ys` is compositional:
-  * `bswap` and `regroup` are `ofBij` matrices.
-  * `mux a b` maps `(y ++ [c'])` and `(x ++ [c])` to `if c = c' then (if c = 0 then a else b) y x else 0`.
-  * `adjoint` is `Mat.adj`.
-* **Theorems.**
-  * `Circuit.denote_unitary : (c.denote (K := K)).Unitary`.
-  * `Circuit.denote_adjoint` (definitional).
-  * `Circuit.denote_cast`, for port equalities.
-* **Routing.** All routing is generated from block swaps by `Qif/Circuit/Route.lean`:
-  * `Route.ofSplit (s : Split Γ Γ₁ Γ₂) (sign : Bool) : Circuit (ctxPorts sign Γ) (ctxPorts sign Γ₁ ++ ctxPorts sign Γ₂)`.
-  * `Route.ofExchange`.
-  * `Route.assoc`.
-  * Each is a permutation matrix that respects `Basis.split`, proved once.
-* **Sharing.** The close macro uses `U` three times. The IR shares the object, so it is a
-  DAG at runtime. Only lowering expands it.
-
-### 6.3 Coherent control
-
-* **`muxGate g₀ g₁ : Circuit [2,2] [2,2]`.** Control first on input, last on output; equal
-  to `bswap [2] [2] ; mux (gate g₀) (gate g₁)`. Phase 3 theorem `muxGate_denote` gives the
-  exact matrix `|x⟩|c⟩ ↦ (g_c x)|c⟩` with no phase normalisation.
-* **Padding** (`Qif/Compile/Pad.lean`).
-  * `pad (B : Circuit (X ++ [r_b]) (Y ++ [s_b])) (k : Nat) : Circuit (X ++ [r_b * k]) (Y ++ [s_b * k])`
-    is `regroup ; par B (id [k]) ; regroup`.
-  * Both arms are padded to `r = lcm r₀ r₁`. The proof obligation
-    `s₀ · (r / r₀) = s₁ · (r / r₁)` follows from `(X.prod) · r_b = (Y.prod) · s_b` and
-    positivity.
-
-### 6.4 `inj`, `cast` and the close macro
-
-```lean
--- inj n N : boundary inputs [] (n ⊸ N) ++ [N] = [n, N],  outputs = [N] ++ [n]
-def injCircuit (n N) : Circuit [n, N] [N, n] := bswap [n] [N] ;; regroup [N,n] [n,N] _ ;; bswap [n] [N]
-def castCircuit : TyIso a b → Circuit (ports …) (ports …)    -- regroups, reversed at negative occurrences
-
-/-- Close the leading wire `w` (tex eq. 4). Borrowed s, t are appended. -/
-def closeFirst (U : Circuit (w :: xs) (w :: ys)) : Circuit (xs ++ [w, w]) (ys ++ [w, w])
---   layout steps (all `bswap`/`par`):  data s t  →  U_{data,s} ; U†_{data,t} ; SWAP_{s,t} ; U_{data,t}
-def closeAll : (ws : Ports) → Circuit (ws ++ xs) (ws ++ ys) → Circuit (xs ++ borrow ws) (ys ++ borrow ws)
---   borrow ws = ws.flatMap (fun w => [w, w]); closes leaves in order
-```
-
-### 6.5 Flat lowering (`Qif/Backend/Flat.lean`)
-
-```lean
-structure FlatGate where
-  gate    : Gate
-  ctrls   : List (Nat × Bool)      -- (qubit, polarity): true = control on |1⟩
-  targets : List Nat
-structure Flat where
-  nQubits : Nat
-  gates   : List FlatGate
-def lower : Circuit xs ys → Except LowerError Flat   -- requires every wire dim = 2^k
-```
-
-* A wire of dimension `2^k` becomes `k` qubits.
-* `regroup` and top-level `bswap` are free relabellings and emit no gates.
-* `mux` pushes a control (polarity 0 or 1) into every gate of an arm. A permutation
-  inside an arm becomes controlled SWAPs.
-* `adjoint` reverses the list and applies `Gate.adj` to each gate.
-* Dimension-1 wires are dropped.
-* **Theorem `lower_correct`:** `Flat.denote (lower c) = c.denote` up to the
-  qubit/qudit regrouping isomorphism.
-
-### 6.6 Exact simulator (`Qif/Backend/Sim.lean`, executable)
-
-* Array-based simulation over `QOmega`, on flat big-endian indices.
-* Used by `qif-test` for large circuits. The higher-order SWITCH is about 10³ gate
-  records on about 2¹²-dimensional states, which `decide` cannot handle.
-* Optional theorem `Sim.run_eq_denote` in `QifProof`.
-
----
-
-## 7. Reference semantics (`QifProof/Semantics/*`)
-
-### 7.1 Ideal Hilbert semantics of Q-derivations
-
-```lean
-def Term.denote : Term .q Γ a → Mat K (inputs Γ a) (outputs Γ a)
-```
-
-This is `V_D` of the tex, defined clause by clause by structural recursion. Every cut is
-a full index contraction; there is no machine here.
-
-| rule | clause |
+| `Cmd.rule_wp`, `Cmd.sound` | every rule meets its witness specification |
+| `normalize_sound` | the normal list has the amplitudes of the prepared derivation |
+| `normalize_correct` | with preparation qubits at `|0⟩`, those of the source derivation |
+| `compileQ_total` | the compiler succeeds for every well-typed Q derivation once fuel is large enough |
+| `compileQ_unique` | the compiled result does not depend on the fuel |
+| `compileQ_sem`, `compileQ_denote` | **semantics preservation** for every Q derivation (incl. higher-order open terms), any gate interpretation |
+| `pipelineQ_sem` | the same through optional simplification |
+| `pipeline_adequate` | **CPM adequacy** of `dilate → (simplify) → compile` for every C derivation |
+| `compileQ_lower`, `pipeline_lower_adequate` | the same through flat lowering, which always succeeds |
+| `compileQ_gates`, `pipeline_gates` | **dagger-freeness / gate provenance**: every gate in the compiled list is a gate symbol of the source Q derivation (for the C-mode pipeline: of the dilated, possibly simplified body `art.body`) |
+| `normalize_runs`, `State.step_deterministic`, `State.step_eq_none_iff`, `exec_of_runs`, `Runs.unique` | termination, determinism, progress |
+
+Width and split invariants are enforced by the indices of `Val`/`Plan`/`Env` (an ill-typed or
+ill-sized machine state cannot be built); `Env.split_spec` and `splitRule_wp` give their meaning.
+
+## 5. Phase 1: tests, audit, executables
+
+* `QifProof/Test/SeqProgress.lean`: Traces I–III of `seq-progress.tex` pp. 15–17 (and the
+  instantiated client of Trace II) compiled by the executable compiler; flat circuits checked by
+  `decide +kernel`; semantic corollaries from `compileQ_lower` for every Clifford+T scalar type.
+* `QifProof/Test/Switch.lean`, `SwitchAdequacy.lean`: SWITCH (`examples/switch.qif`): Choi
+  equality, `P(+) = 3/4`, swapped environment order `1/2`.
+* `QifProof/Test/Regression.lean`, `Lower.lean`, `Frontend.lean`: regressions, flat lowering,
+  frontend positive/negative cases.
+* `QifProof/Audit.lean`: `#print axioms` for every headline theorem and test.
+* Executables: `lake exe smoke`; `lake exe qifc FILE --emit qasm3 | viz`, `qifc sim FILE --input`.
+
+## 6. Phase 2: finite templates with named slots and `wait_j^g`
+
+Source: `while-progress.tex` pp. 2–6. Phase 2 adds the C-only rule
+`Γ; x:X ⊢ S : Bool ⊗ X, X first-order ⟹ Γ; ∅ ⊢ while(x.S) : X ⊸ X` and compiles **one layer**
+at a time; it does not yet execute rounds.
+
+### 6.1 Requirements on the finite compiler (already met by Phase 1)
+
+* **Symbolic gates, interpretation-parametric proofs.** A slot `i : X_i ⊸ X_i` is compiled as an
+  opaque gate symbol `V_i : X_i♯ ⊗ E_i → X_i♯ ⊗ E_i` on its data positions and a private
+  register sort `E_i`. Every Phase 1 semantic theorem holds for an arbitrary `GateInterp`, so it
+  applies verbatim once the gate alphabet contains slot symbols.
+* **Control contexts.** Coherent choice is the `ctrl` node of `Circ`; flat lowering accumulates
+  nested controls into the literal list `ctrls : List (Nat × Bool)` of each `FlatGate`. This is
+  exactly the guard `g` (a conjunction of literals on wires separate from the targets) that a
+  slot occurrence inherits when it becomes `wait_j^g`. Permutations inside an arm are relabellings
+  and therefore inherit `g` for free.
+* **Forward generation.** No pass inverts or reads matrices, as required by the contract of
+  `while-progress.tex` p. 16.
+
+### 6.2 Additions
+
+1. **Gate alphabet.** `Gate := named | slot (i : SlotId) (arity : Nat)`; `GateInterp` interprets
+   slots by an arbitrary matrix (Phase 2 proofs quantify over it). `QGate`/QASM print slots as
+   opaque `gate` declarations.
+2. **Private sorts (register lemma, p. 5).** Widths become count vectors over the ordinary bit and
+   the private sorts `E_i` (free abelian group); one wire per private sort at the boundary,
+   canonically placed last. Proof obligation: one normalisation is valid for every block size of
+   each `E_i`, including empty (the Phase 1 proofs only use concatenation, permutation,
+   bypassing and guarding on ordinary bits, so they lift sortwise).
+3. **Templates (p. 4).** Expand globals by instance; replace each outermost `while` by a slot;
+   the one-step template `λx. let (b,y) = S[x] in cif b then call_next(y) else y`; dilate with
+   opaque slot constants, keeping local `α` preparations, `ζ` sinks, zero extensions and padding
+   fixed; per child `i` an input `e_i : E_i` and sink `d_i : E_i ⊸ I`.
+4. **Names.** A *logical address* `a` (word of child names) owns one environment; a *physical
+   site* `j` (position of a copy in the flat list, including the path of copies) owns one waiting
+   bit. All copies of one logical call act on the same register.
+5. **Flat instructions.** `FlatInstr := gate (G, g, targets) | wait (j, g, a)`; flattening turns
+   a slot gate under guard `g` into `wait_j^g{a}`.
+6. **Theorems.** Register lemma; template compilation correctness (Phase 1 theorems with slot
+   symbols); guard inheritance (`ctrls` of every instruction contains the enclosing literals).
+
+## 7. Phase 3: the sweep machine for measured `while`
+
+Source: `while-progress.tex` pp. 6–16, `while-progress.ja.md` §§2–5, checked numerically by
+`python/check_while_clock.py`.
+
+* **Lists `L_n` (rewrite (5)).** `L_0` is the root with all slots suspended. `L_{n+1}` replaces
+  each current frontier `wait_j^g{a}` by `wait_j^g · guard_g(body(a))`, inserting the compiled
+  template; new children are fresh suspended waits; existing waits keep their identifiers; new
+  local environment blocks are allocated in logical-address order.
+* **Execution (8).** One-hot position register: `p₀` (running) and one `p_j` per physical site.
+  A sweep replaces a gate `G^g` by `G` under `p₀ = 1 ∧ g`, and `wait_j^g` by `SWAP(p₀, p_j)`
+  under `g` (deliberately no condition on `p₀`). At the end of the sweep measure only `p₀`:
+  on `1` return the data and discard environment and positions; on `0` keep the whole pending
+  state, extend by one layer, start the next sweep.
+* **Transition system (p. 10).** Configurations `scan(K) | test | extend(A) | done`, one
+  prescribed two-outcome instrument per round.
+* **Proof obligations.** Wait equation (9) `a_i(r) = (I−P) a_{i−1}(r) + P a_{i−1}(r−1)`;
+  transfer identity `a_m(r) = [z^r] U_L(z) v`; identification of degrees with source costs
+  `C_{M,k}` (`W(u) = uB(u) + uW(u)D(u)`); extension of pending states; progress (each nonfinal
+  configuration has one prescribed next action); adequacy
+  `Return_{≤n}(M) = Σ_{k≤n} C_{M,k}`, `Return_∞(M) = ⟦M⟧_CPM`.
+* **Executable checks.** Reproduce the table of `while-progress.tex` p. 15 (SWITCH of `F, Z`,
+  two loops, nested loop, partial divergence) and the `2/3` vs `1/2` interference example with
+  the exact simulator, cross-checked against `python/check_while_clock.py`.
+
+## 8. Module map
+
+| Module | Contents |
 |---|---|
-| `var` | crossing identity: a⁺ in → a⁺ out, a⁻ in → a⁻ out |
-| `unit` | 1×1 identity |
-| `gate g` | `g.mat` |
-| `inj` | `0/1` embedding |
-| `cast` | mixed-radix bijection |
-| `lam` | reindex: bound ports become domain ports |
-| `exch` | block permutation |
-| `app s M N` (cut on A) | `V_{γ⁻δ⁻b⁺; γ⁺δ⁺b⁻} = Σ_{a⁺,a⁻} (V_M)_{γ⁻ a⁻ b⁺; γ⁺ a⁺ b⁻} · (V_N)_{δ⁻ a⁺; δ⁺ a⁻}`, routed by `s` |
-| `letPair`, `letUnit`, `letSeq` | contraction on the cut formula (letSeq: both bodies in parallel) |
-| `pair`, `seq` | `kron` + routing |
-| `await`, `expose`, `assocL`, `assocR`, `interch` | relabel/permutation |
-| `mux s c t e` | `(B₀ ⊗ |0⟩⟨0| + B₁ ⊗ |1⟩⟨1|) ∘ (V_c ⊗ id)` with the control last |
+| `Qif/Syntax.lean`, `Qif/Dilate.lean`, `Qif/Simplify.lean` | source, C→Q dilation, simplifier |
+| `Qif/Circuit/{Gate,Basic,Ports,Route,Lower}.lean`, `Qif/Circuit.lean` | forward gates, structured `Circuit`, flat lowering |
+| `Qif/Machine/{Circ,Prep,Data,Rules,Stack}.lean` | machine IR, preparation, data, rules, stack machine |
+| `Qif/Compiler.lean` | `compileQ`, `arrange`, `Compiled`, `pipeline`, `pipelineQ`, `Program` |
+| `Qif/{Qasm,Viz,Sim,Simulate,Channel,ParamNames}.lean`, `Qif/Frontend/*` | back ends and front end |
+| `QifProof/Semantics/*` | tensor semantics, CPM, dilation adequacy, simplifier soundness |
+| `QifProof/Circuit/*`, `QifProof/Linear/*`, `QifProof/Algebra/*` | circuit semantics and lowering proof |
+| `QifProof/Machine/{Bits,Circ,Witness,Spec,Exec,Good,PrepSem}.lean` | machine meta-theory |
+| `QifProof/Machine/{SoundEval,SoundAp,SoundPlan,SoundInvoke}.lean` | per-rule soundness |
+| `QifProof/Machine/{Bridge,LowerOk,Root,DaggerFree}.lean` | headline theorems |
+| `QifProof/Test/*`, `QifProof/Audit.lean` | kernel-checked tests and the axiom audit |
 
-### 7.2 CPM semantics of C-derivations
+## 9. Risk register
 
-```lean
-def Term.cpm : Term .c Γ a → SupOp K (inputs Γ a) (outputs Γ a)
-```
-
-This is a doubled, compact-closed tensor network in which seq is tensor. It is an
-independent specification: it never mentions α or ζ.
-
-* `embed t` is `ofMat (denote t)`.
-* `meas` is the dephasing `ρ ↦ Σ_b ⟨b|ρ|b⟩ |b⟩⟨b|`.
-* `bconst b` is `|b⟩⟨b|`.
-* `cif` is `Σ_b ⟦arm_b⟧ ∘ (project the Bool wire to |b⟩⟨b|, then trace it)`.
-* `glob _ body` is `⟦body⟧`.
-* Cuts are doubled contractions.
-
----
-
-## 8. Compiler passes (`Qif/*`, executable)
-
-### 8.1 `compile` (`Qif/Compile.lean`)
-
-```lean
-structure Compiled (Γ : Ctx) (a : Ty) where
-  r s  : Nat                                                     -- packed work in/out dims
-  circ : Circuit (inputs Γ a ++ [r]) (outputs Γ a ++ [s])
-def compile : Term .q Γ a → Compiled Γ a                          -- structural, total
-```
-
-It is a post-order over the derivation, in premise order, mirroring `compile_term` in
-Python:
-
-* **Leaf:** `var`, `unit`, `gate`, `inj`, `cast` (§6.4). `inj` uses `r = N` and `s = n`;
-  the others use `r = s = 1`.
-* **`lam`, `exch`, `await`, `expose`, `assocL`, `assocR`, `interch`:** pre- and post-compose
-  routing (Python `abstract`, `noncut`).
-* **`pair`, `seq`, `letUnit`:** `par`, routed by the `Split` (Python `parallel`).
-  `r = r₁r₂`, `s = s₁s₂`.
-* **`mux`:**
-  1. Run the control circuit with identity on everything else.
-  2. Pad both arms to `lcm`.
-  3. Apply `Circuit.mux`.
-  4. Route so the control comes last. `r = r_c · lcm`.
-* **Cuts `app`, `letPair`, `letSeq`** (`Qif/Compile/Cut.lean`):
-  1. Build the producer value P and the curried-consumer value Q. For `letSeq`, Q is the
-     parallel composition of the two bodies, abstracted over both binders.
-  2. `startCut` gives `U : Circuit (T⁻ ++ inputs Γ Z ++ [r_P r_Q]) (T⁻ ++ outputs Γ Z ++ [s_P s_Q])`,
-     with all of T⁺ connected and P first.
-  3. `closeAll (T.ports false)` closes the pending leaves in leaf order.
-  4. `regroup` packs the work and the borrowed wires into one register each.
-
-The trace mode `compileTraced : Term .q Γ a → Compiled Γ a × List TraceEvent` records
-`eval`, `ret`, `build` and `link` events, for comparison with Python logs.
-
-### 8.2 Small-step machine (`Qif/Compile/Machine.lean`)
-
-* **Configurations.** `⟨eval D, K⟩`, `⟨ret v, K⟩`, `⟨build r v⃗, K⟩`, `⟨link U w⃗, K⟩`,
-  exactly as on tex page 3. The stack is a list of frames. Frames and values are
-  existentially packaged (`Σ Γ a, …`), so the stack is homogeneous.
-* `step : Config → Option Config`. It is a function, so the machine is deterministic by
-  construction.
-* **Theorems:**
-  * `progress` — every reachable non-final configuration steps.
-  * `steps_le_cost` — the tex cost formula: leaf 1; `k + 2 + Σ children`; `+ |T⁻| + 1` per cut.
-  * `run_eq_compile` — `run (cost D) (init D) = some (final (compile D))`.
-
-Python's trace assertions become tests: the last event is `ret` with an empty stack,
-and it occurs once.
-
-### 8.3 `dilate` (`Qif/Dilate.lean`)
-
-```lean
-def env (nIn nOut : Nat) : Ctx := List.replicate nIn Q ++ List.replicate nOut sink
-structure Dilated (Γ : Ctx) (a : Ty) where
-  nIn nOut : Nat
-  body : Term .q (Γ.map Ty.eraseBit ++ env nIn nOut) a.eraseBit
-def dilate : Term .c Γ a → Dilated Γ a                     -- structural, total
-```
-
-Canonical order of the dilated context: program variables, then α's, then ζ's. Child
-environment blocks are concatenated left to right in premise order. Freshness is
-positional, so no counters are needed.
-
-| construct | dilation |
+| Risk | Mitigation |
 |---|---|
-| `var`, structural rules | same rule; environments concatenated, `Split` extended blockwise |
-| `embed t` | `t`, cast along `eraseBit a = a` and `Γ.map eraseBit = Γ` for quantum types |
-| `meas` | `λu. let v ⊗ e = cast⁻¹(CX(cast(u ⊗ α))) in (ζ e ; v)`, with nIn = 1, nOut = 1 (`;` is `letUnit`) |
-| `bconst false` / `true` | `inj 1 2 (cast(unit))`, then optionally `X` — pure constant states |
-| `glob _ body` | `dilate body`; the environments of this occurrence are new positions |
-| `cif` (first-order a) | Global padding (§2.2). Arms are dilated with disjoint environments, extra outputs are added for every α, and constants are fed into unused sinks. Then `letPair (await (mux b♯ arm₀' arm₁')) (λ a ⊗ c. (ζ_c c ; a))`. |
-
-Type preservation is by construction, since the result type is in the index.
-Well-formedness lemmas:
-* every α and ζ is used exactly once (linearity, automatic);
-* `nIn` and `nOut` are additive over premises;
-* the cif padding gives both arms literally the same context.
-
-### 8.4 `simplify` (`Qif/Simplify.lean`)
-
-```lean
-def simplify (budget : Nat := 4096) : Term .q Γ a → Term .q Γ a
-```
-
-* **Order.** One left-to-right pass. Generated subtrees are never revisited, except that
-  a single β-step is allowed on the two arm applications produced by the mux push.
-  * **R1 (mux push):** `letSeq s s' (mux sc c t e) (app (.left s₀) (var _) x) (var _)`
-    rewrites to `mux u c (app v t x') (app v e x')` (validated in Appendix A.4). An
-    enclosing `await` is preserved.
-  * **R2 (β):** `app s (lam M) N` rewrites to `M[N/0]`.
-  * **R3 (pair β):** `letPair s (pair s' M N) P` rewrites to `P[M/0, N/1]`.
-* **Budget.** Each rewrite checks `size result ≤ budget`. On overflow the original
-  subtree is kept and later handled by the ordinary cut.
-* **Environment IDs.** α and ζ are free variables, so substitution never renumbers
-  them. This is the design requirement.
-* **Linear substitution** (`Qif/Simplify/Subst.lean`):
-  `subst : Split Γ Γ₁ Γ₂ → Term m (a :: Γ₁) b → Term m Γ₂ a → Term m Γ b`, by recursion
-  on the first term. The `Split` data says where the single occurrence goes.
-
-### 8.5 Pipeline (`Qif/Compiler.lean`)
-
-```lean
-def pipeline (p : Program) (opts : Options) : Except CompileError Artifact :=
-  -- elaborated main : Term .c [] A
-  let d := dilate main
-  let b := if opts.simplify then simplify opts.budget d.body else d.body
-  let c := compile b
-  let f ← lower c.circ                     -- only failure after elaboration: non-2^k dims
-  pure { dilated := d, compiled := c, flat := f, layout := … }
-```
-
-Only the frontend (parse and type errors) and the qubit-dimension check in `lower` can
-fail. Everything between them is a total function.
-
----
-
-## 9. Proof architecture (`QifProof/*`)
-
-### 9.1 Headline theorems (all registered in `Audit.lean`)
-
-| # | Name | Statement (informal) | Phase |
-|---|---|---|---|
-| T1 | `Circuit.denote_unitary` | every IR circuit denotes a unitary | P3 |
-| T2 | `Circuit.denote_adjoint`, `lower_adjoint` | `adjoint` is the conjugate transpose; lowering reverses and adjoints the gates | P3 |
-| T3 | `muxGate_denote`, `mux_denote` | exact block matrix, phases kept | P3 |
-| T4 | `closeFirst_denote` (Lemma 1) | `Unitary U → NonSignal U → (closeFirst U).denote = kron (ptrace1 U.denote) (id [w,w])` | P4 |
-| T5 | `nonSignal_of_loopTP` (F5) | `0 < w → (∀ K, TP K → TP (loop1 (K ∘ ofMat U))) → NonSignal U` | P4 |
-| T6 | `compile_spec_of_legal` | `LinksLegal t → (compile t).Spec (denote t)` | P6 |
-| T7 | `linksLegal_of_foCuts` | derivations whose cut formulas have no negative leaves are `LinksLegal` | P6 |
-| T8 | `Machine.progress`, `steps_le_cost`, `run_eq_compile` | machine correctness | P6 |
-| T9 | `causal_value` (eq. 5) | every compiled value, for every work state, is a causal morphism | P7 |
-| T10 | `linksLegal` (Lemma 3) | every Q-derivation is `LinksLegal` | P7 |
-| T11 | `compile_spec` | `(compile t).Spec (denote t)`, unconditional = T6 + T10 | P7 |
-| T12 | `simplify_denote` | `denote (simplify b t) = denote t` | P8 |
-| T13 | `dilate_sound` | `cpm t = traceζ ∘ ofMat (denote (dilate t).body) ∘ prepα(|1…1⟩)`, all types | P9 |
-| T14 | `adequacy_fo` | the §5 equation of `docs/qcqc-qif-design.md` for first-order Δ, A, through the full pipeline (with or without simplify) | P9 |
-| T15 | `lower_correct` | flat qubit semantics = IR semantics | P11 |
-
-The **Spec** (eq. 1) is
-`c.circ.denote.mul (kron (id _) (e0 c.r)) = kron V (e0 c.s)`, together with
-`Unitary c.circ.denote` (from T1).
-
-### 9.2 Lemma 1 in block form (T4) — the formal route
-
-Write `U = Σ_{ij} U_{ij} ⊗ |i⟩⟨j|`, where i indexes the W output and j the W input.
-
-```
-NonSignal U  :≡  ∀ i j k l,  U_{ij}† U_{kl} = δ_{jl} · U_{i0}† U_{k0}     -- eq. (3) for a = |i⟩⟨k|
-```
-
-1. **Commutant step.** Uses (3) together with `U†U = I` and `UU† = I`. Let
-   `M := U (I ⊗ E_{ij}) U†`. Then `M` commutes with every `I ⊗ a`, and comparing blocks
-   gives `M = H_{ij} ⊗ I` with `H_{ij} := U_{0i} U_{0j}†`. Equivalently,
-   **(S)** `U_{ki} U_{lj}† = δ_{kl} H_{ij}`.
-2. **Intertwining.** From `U(I ⊗ E_{ij}) = (H_{ij} ⊗ I) U`:
-   **(H)** `H_{ij} U_{kl} = δ_{jl} U_{ki}`.
-3. **Macro on a basis input.** For `|x⟩|ℓ⟩_s|m⟩_t` the macro gives
-   `Σ_{k,n,p} U_{pk} U_{mn}† U_{kℓ} x |n⟩_s |p⟩_t`.
-   * Apply (S) to `U_{pk} U_{mn}†`.
-   * Apply (H) to `H_{kn} U_{kℓ}`.
-   * The result is `Σ_k U_{kk} x |ℓ⟩_s |m⟩_t = (F ⊗ I ⊗ I)(x ⊗ |ℓ⟩ ⊗ |m⟩)`.
-
-Everything here is finite sums and `grind`. No positivity is needed and `K` is generic.
-`w > 0` is needed only to name the index 0.
-
-**Status (Batch A, done)** — `QifProof/Circuit/Close.lean`.
-* **Definition.** `Mat.NonSignal` is eq. (3) itself, in Heisenberg form:
-  `U†(a⊗I)U = I⊗b_a` for all `a`.
-  * The block form above is derived from it (`NonSignal.blocks`).
-  * Conversely, the block form implies (3) (`nonSignal_of_blocks`).
-* **Proof.** Steps 1–3 take `H_{ij} := U_{pi} U_{pj}†` with `p` chosen per summand, so the
-  proof does not need `w > 0`. The lemmas are:
-  * `close_comm`: the commutation step;
-  * `close_S` and `close_H`: (S) and (H);
-  * `close_core`: `Σ_k U_{bk} U_{ma}† U_{kℓ} = δ_{bm} δ_{aℓ} F`;
-  * `closeMat_apply`: the exact layout of `closeFirst`;
-  * `closeMat_eq` and `Circuit.closeFirst_denote`: Lemma 1.
-* **Corollaries.**
-  * `closeFirst_ptrace1_unitary`: `F` is unitary (needs `NeZero w`).
-  * `closeFirst_swapThen`: `U = (I⊗G)∘SWAP` is non-signalling, and closing it gives
-    `G⊗I⊗I`.
-
-### 9.3 From TP of loops to non-signalling (T5) — linear algebra only
-
-* **Setup.** Close w through a linear map K on `L(W)`, with
-  `K : |i⟩⟨k| ↦ Σ_{jl} K_{(jl),(ik)} |j⟩⟨l|`. The loop is
-  `Γ_K(ρ) = Σ K_{(jl),(ik)} U_{ij} ρ U_{kl}†`. TP of `Γ_K` for all ρ is equivalent to
-  `Σ K_{(jl),(ik)} U_{kl}† U_{ij} = I_X`.
-* **Affine space of maps.** The TP maps K form an affine space; its directions D satisfy
-  `Σ_j D_{(jj),(ik)} = 0`.
-  * The base point is the replacement map `|i⟩⟨k| ↦ δ_{ik} |0⟩⟨0|`.
-  * The direction `E_{(jl),(ik)}` with `j ≠ l` gives `U_{kl}† U_{ij} = 0`.
-  * The direction `E_{(jj),(ik)} − E_{(j'j'),(ik)}` gives `U_{kj}† U_{ij} = U_{kj'}† U_{ij'}`.
-* **Conclusion.** Together these are `NonSignal U`.
-
-The hypothesis quantifies over **all** TP linear maps, which need not be completely
-positive. This is why §9.4 develops the affine (positivity-free) causal semantics: the
-tex's Gram-factorisation and interior-point argument is no longer needed.
-
-### 9.4 Causal semantics (T9, T10) — affine transcription of `Caus`
-
-**Idea.** Run the tex proof of Lemma 3 in a "Caus over linear maps with trace as
-discard" instead of `Caus[CPM]`.
-* States of first-order atoms are all trace-one operators, not only positive ones.
-* Every set is an affine subspace, and every closure argument becomes linear algebra
-  over K.
-* The model satisfies the precausal axioms that the tex uses:
-  * compact closure with discarding;
-  * invertible dimensions (char 0);
-  * causal states spanning;
-  * the trace being the unique causal effect;
-  * no time travel — which is exactly T5.
-
-**Representation (`QifProof/Causal/Objects.lean`).**
-
-```lean
-def CState (T : Ty) := SupOp K (T.ports false) (T.ports true)   -- process T⁻ → T⁺ (a "state of T")
-def CTest  (T : Ty) := SupOp K (T.ports true) (T.ports false)
-def pairing (Φ : CState T) (Ψ : CTest T) : K := trace of (Ψ ∘ Φ) as an operator on L(T⁻)   -- closes every wire
-def polarS (S : CState T → Prop) : CTest T → Prop := fun Ψ => ∀ Φ, S Φ → pairing Φ Ψ = 1
-def polarT (E : CTest T → Prop) : CState T → Prop := fun Φ => ∀ Ψ, E Ψ → pairing Φ Ψ = 1
--- St T, Te T defined by recursion on T with St T = polarT (Te T):
---   d    : St = {ρ | tr ρ = 1},          Te = {tr}
---   I    : St = {1},                     Te = {1}
---   A⊗B  : Te = polarS (St A ⊠ St B)
---   A⊸B  : St = polarT (St A ⊠ Te B)     -- (A ⊗ B^⊥)^⊥
---   A◁B  : HT Thm 27 (checked, §2.5): St = {Φ | ∃ φ ∈ St A, ∀ π ∈ Te B, (id ⊗ π) Φ = φ}
---          (closed in Caus; in the affine model prove closedness or keep polarT ∘ polarS)
-def CausMor (Γ : Ctx) (A : Ty) (Φ : SupOp K (inputs Γ A) (outputs Γ A)) : Prop :=
-  St (ctxTensor Γ ⊸ A) Φ                  -- the oriented ports of ⊗Γ ⊸ A are inputs/outputs
-```
-
-**Proof discipline.** Never use the theorem "double polar = affine hull", which would
-need dimension and rank theory. Every membership is shown by the polar adjunction: to
-prove `f(G^⊥⊥) ⊆ H^⊥⊥` it suffices that `f(g) ∈ H^⊥⊥` for every generator g. When a
-spanning argument is needed (e.g. *trace-one operators on A⊗B are affine combinations
-of products*), write down the explicit combination of matrix units.
-
-**Lemma list (Phase 7).** Each item is a separate Lean file and a separate review.
-
-1. Category structure.
-   * Identity, composition (link product = `Mat.mul` plus loops).
-   * Tensor functoriality, symmetric monoidal routing, curry/uncurry/eval for ⊸.
-   * Functoriality of ◁.
-2. **Leafwise endomorphisms.** A TP map on each atom of T, applied covariantly at
-   positive leaves and contravariantly at negative ones, gives a `CausMor [T] T`
-   (tex §6, "independent channel on each atomic leaf").
-3. **Rule soundness, giving eq. 5** (`Causal/Rules.lean`).
-   * **Easy rules:** `var`, `unit`, `gate` (unitary ⇒ TP), `inj` (an arbitrary trace-one
-     state on the extra input, followed by discarding `S`, is TP from n to N), `cast`,
-     `lam`, `app`, `pair`, `seq`, `let*`, `exch`, `assoc`, `interch`.
-   * **`await` and `expose`:** need the first-order side conditions:
-     `St (A◁B) ⊆ St (A⊗B)` for first-order A, and the dual statement for `expose`.
-   * **`mux`:** needs the analogue of Theorem 27,
-     `Φ ∈ St (A◁2) ↔ tr₂ Φ ∈ St A`. This is its `B = 2` instance, since `Te 2 = {tr}`. With that, the result after discarding the control is
-     an affine combination `σ₀₀·t + σ₁₁·e` with `σ₀₀ + σ₁₁ = 1`, which lies in `St A`.
-     The affine model needs no normalisation of blocks; zero-trace blocks are handled by
-     linearity.
-   * **Work states:** for every trace-one ρ on R, `Tr_S ∘ ofMat C ∘ (− ⊗ ρ)` is causal.
-     This uses product work states (child work registers are independent) plus the
-     spanning lemma. A padded arm's idle factor is traced out.
-4. **Lemma 2 (`Causal/Orient.lean`).** `St T Φ → TP Φ`.
-5. **Lemma 3 (`Causal/Link.lean`).** Induct on the number of leaves already closed, using
-   T4 to identify the earlier closures with exact contraction.
-   * Insert the identity on the connected leaves, K on the current leaf, and a
-     replacement `σ tr(−)` on each other pending leaf.
-   * Item 2 + T9 + composition + Lemma 2 make the loop TP for all product preparations.
-     Spanning gives every input, with the other pending wires external.
-   * T5 then gives `NonSignal`, i.e. `LinksLegal`.
-
-**Staging (risk control).**
-* `LinksLegal t : Prop` is defined by recursion on `t`: at every cut, the `U` of each
-  link step is `NonSignal`.
-* **P6** proves T6 and T7. Every derivation whose cuts all have first-order cut formulas
-  is then verified unconditionally. This covers every application to a first-order
-  argument and every simplified program, including the SWITCH after R1–R3: zero
-  closures, matching the design-note table.
-* **P7** removes the hypothesis.
-* At no point does a theorem rely on `sorry` or an axiom. An unproved fact appears only
-  as an explicit hypothesis in the statement.
-
-### 9.5 Simplify correctness (T12)
-
-* **R1.** Unfold both sides to the block-diagonal form of §7.1. They agree on each
-  control block, because `app` is applied to the same `x` resources in both arms.
-* **R2 and R3.** A *substitution lemma*: `denote (subst s M N)` equals the contraction
-  of `denote M` and `denote N` on the bound ports. This is exactly the cut clause, so
-  β-correctness is definitional once the substitution lemma is proved by induction on M.
-* **Budget fallback.** Trivially sound.
-
-### 9.6 Dilation and adequacy (T13, T14)
-
-* **T13.**
-  * Induction on the C-derivation, in compact-closed CPM, where seq = tensor.
-  * **Environment wires:** disjoint from every contraction, so `Tr_ζ` commutes with
-    cuts.
-  * **meas:** `Tr_ζ ∘ ofMat(CX) ∘ (− ⊗ |1⟩⟨1|)` is the dephasing (the complemented record
-    disappears under the trace).
-  * **cif padding:** the constants have trace 1 and the control is traced. The
-    off-diagonal blocks of the mux vanish, leaving the classical mixture.
-  * **glob:** the instance body.
-* **T14.**
-  1. Specialise T13 to first-order Δ and A.
-  2. Compose with T11 (or T6 + T7 for the simplified pipeline) and T12.
-  3. Add the Bool encoding `s_Δ` (diagonal embedding) and the readout `r_A` (dephasing of
-     Bool outputs).
-
-  The statement uses the routing `(Δ♯)⁺ ⊗ H_α → (Δ♯)⁻ ⊗ (A♯)⁺ ⊗ H_ζ`. Clean work is
-  traced or checked, and it is never confused with ζ.
-
-### 9.7 Proof engineering conventions
-
-* **Generic `K`.** Every `QifProof` definition takes `{K} [Scalar K] [CliffordT K]`.
-  `QOmega` appears only in concrete `example`s and in `decide +kernel` checks of at most
-  16×16.
-* **Normal forms.** Matrix equalities are proved by `funext` followed by sum lemmas and
-  `grind`. Keep a `simp` set `mat_simps` of definitional unfoldings.
-* **Ports.** Index equalities between port lists (`List.append_assoc`, `flatMap_append`)
-  go through `Circuit.castPorts` and `Basis.cast`, each with a `denote_cast` simp lemma.
-  Never put propositional casts inside definitions that proofs unfold, if a computed
-  index can be used instead.
-* **Granularity.** One file per rule family for the large inductions (Compile/Correct,
-  Causal/Rules, Simplify/Correct). Each must build in under 60 s.
-
----
-
-## 10. Frontend (`Qif/Frontend/*`)
-
-### 10.1 Surface syntax (EBNF; Unicode with ASCII alternatives)
-
-```
-program  ::= ('#dialect' ('lics' | 'new' | 'qcqc'))? def*
-def      ::= 'def' IDENT (':' type)? '=' term
-type     ::= tatom (('⊗'|'*') tatom | ('◁'|'<|') tatom)* ( ('⊸'|'-o') type )?
-tatom    ::= 'Q' | 'Bool' | 'I' | 'qudit' NAT | '(' type ')'
-term     ::= ('λ'|'\'|'fun') pat '.' term
-           | 'let' pat '=' term 'in' term                    -- pat = x | (x ⊗ y) | x ◁ y | ()
-           | 'if' term 'then' term 'else' term               -- classical (C-mode)
-           | 'qif' term 'then' term 'else' term              -- quantum; arm order from dialect
-           | 'embed' '{' term '}'
-           | term '|>' ('await' | 'expose' | 'assocL' | 'assocR' | 'interch')   -- lowest precedence
-           | app
-app      ::= atom+
-atom     ::= IDENT | GATE | 'meas' | 'true' | 'false' | '|0⟩' | '|1⟩' | '|0>' | '|1>'
-           | 'inj' NAT NAT | '()' | '(' term ')' | '(' term ('⊗'|'*') term ')' | '(' term ('◁'|'<|') term ')'
-GATE     ::= 'X' | 'Y' | 'Z' | 'H' | 'S' | 'Sdg' | 'T' | 'Tdg' | 'CX' | 'CZ' | 'SWAP' | 'CCX'
-```
-
-The opening program of the design note must parse verbatim, given its Unicode tokens.
-
-### 10.2 Pipeline
-
-1. **`Lexer.lean`** produces tokens with positions. Its recursion is on the input length.
-2. **`Parser.lean`** is a recursive-descent parser over a token array with fuel equal to
-   the token count. It produces `Surface.Term` with names.
-3. **`Infer.lean`** assigns binder IDs and does first-order unification over `Ty` with
-   metavariables (no polymorphism). λ-binders may omit annotations. Mode inference: the
-   inside of `embed { … }` is Q, everything else is C.
-4. **`Elab.lean`** builds the intrinsic `Term m Γ a`.
-   * **Canonical context order:** sorted by binder ID.
-   * **`Split`:** obtained by merging two sorted lists.
-   * **λ:** if the bound variable is not at the head, insert `exch`.
-   * **`qif` arms:** their contexts must be *equal lists* (same IDs, same types).
-     Otherwise report `BranchResourceMismatch` with both lists.
-   * **Linearity:** every variable is used exactly once.
-   * **Dialects:** the table in §2.2. Arm order is decided by `program.dialect` only.
-   * **Globals:** each `def` name is replaced by `glob name body`.
-5. **Errors** (`ElabError`): `ParseError`, `UnboundVar`, `LinearUnused`, `LinearDuplicate`,
-   `BranchResourceMismatch`, `PrematureAwait` (`await` or `expose` whose side condition
-   fails), `BoolInQMode`, `MeasInQMode`, `HigherOrderCif`, `SeqBinderMisuse`,
-   `TypeMismatch`, `DialectError`.
-
----
-
-## 11. Backend, OpenQASM and CLI
-
-* **`Qif/Backend/QASM.lean`.**
-  * `emitQasm3 : Flat → Layout → String` uses `ctrl @`, `negctrl @`, `inv @` (optional)
-    and `measure` for Bool outputs.
-  * Environment inputs α are initialised with `reset` and `x`. Work wires are
-    initialised with `reset`. ζ wires are left unmeasured and documented as discarded.
-  * `emitQasm2`: gates with at most two controls and the standard gate set are emitted
-    directly. More controls are decomposed by a verified `Flat → Flat` pass
-    (a Toffoli ladder with clean ancillas), with theorem `decompose_correct` at the
-    Flat level.
-  * The printers themselves are in the TCB.
-* **`Layout` record.** Which qubits are program inputs and outputs, environment α and ζ,
-  and work. It is printed as a header comment and in JSON (`--emit layout`).
-* **`Cli/Main.lean`** (`qifc`):
-  `qifc [--dialect lics|new|qcqc] [--no-simplify] [--budget N] [--emit ir|flat|qasm2|qasm3|layout|trace] FILE`.
-  The exit code is non-zero on any `ElabError` or `LowerError`.
-
----
-
-## 12. Tests (`Test/*`, `lake test`)
-
-### 12.1 Unit tests (as `example`s and theorems in `QifProof/Examples/*`, by `decide +kernel`)
-
-* Gate unitarity and adjoint pairs.
-* `muxGate .x .h` matrix.
-* `closeFirst` on `(λf. f x) G`: the four-step basis trace `|x,s,t⟩ ↦ |Gx,s,t⟩`.
-* Port examples from `Main.lean`.
-
-### 12.2 Regression suite: port of `qif_machine.py` (exact, executable)
-
-Python uses random unitaries. We use fixed exact gates with `GF ≠ FG`, for example
-`F = T·H` and `G = H·S`. For the 4×4 unitary, `V = CX·(H⊗T)`. For n = 6, use a
-permutation × ω-phase diagonal × `(I₃ ⊗ H)`.
-
-| # | Python label | Lean test |
-|---|---|---|
-| 1 | higher-order beta | `app (lam (f x)) G` equals `G ⊗ I_work` on the full space |
-| 2 | injection 2 to 3 | `inj 2 3 x` = `eye(3,2)` on clean work |
-| 3 | cast and unit | `letUnit unit (cast (2⊗2→4) (x⊗y))` |
-| 4 | cast below arrow | `cast ((2⊗2)⊸3 → 4⊸3)` |
-| 5 | function-valued SWITCH | full-space equality with `mux(GF, FG)` |
-| 6 | open SWITCH / 16 inputs | permutation table `(0,u,v,x)↦(x,u,v,0)`, `(1,u,v,x)↦(v,x,u,1)` |
-| 7 | SWITCH / two pending ports | `letPair (pair F G) …` — 2 closures |
-| 8 | relative phase | `qif(c, F x, (iF) x)` = `mux(F, iF)` (exact phase) |
-| 9 | unequal branch work | lcm padding |
-| 10 | higher-order padded arms | |
-| 11 | qudit 1+2 sectors | P13 only |
-| 12 | expose with memory | |
-| 13 | assoc / await | identity on 12 dims |
-| 14 | interchange | identity on 24 dims |
-| 15 | nested arrow | |
-| 16 | rectangular function cut | |
-| 17–18 | generic closure w=2/mem=2, w=3/mem=2 | full borrowed space equals `after·perm·before ⊗ I` |
-| 19 | negative | `await (qif c then F else G)` rejected by the elaborator |
-
-Each test also logs closure counts, which must equal Python's (for example 3 for the
-higher-order SWITCH).
-
-### 12.3 Integration: the QC-QC SWITCH (`Test/Switch.lean`, exact over `QOmega`)
-
-* **Source.** The §1 program of the design note, in `examples/switch.qif` (new dialect).
-* **Pipeline.** Parse, elaborate, dilate, then compile both with and without simplify.
-* **Kraus operators.** Run on α = `|1⟩`, zero work, and the four basis inputs. Read the
-  Kraus operators off the ζ basis and reorder the outputs to control-first (as in
-  `extract` in Python).
-* **Reference.** `K_ij = |0⟩⟨0| ⊗ F_i G_j + |1⟩⟨1| ⊗ G_j F_i`, with `F_i` the Z-dephaser
-  Kraus operators and `G_j = H F_j H`. It is built independently of the compiler.
-* **Checks** (exact equality, no tolerances):
-  1. the simplified and unsimplified Choi matrices are equal to each other and to the reference;
-  2. Σ K†K = I;
-  3. `P(+) = 3/4` for `|+⟩ ⊗ |0⟩` with the control read in the X basis;
-  4. the environment rotations H (for f) and `diag(1, i)·H` (for g) give the same Choi and 3/4;
-  5. the deliberately wrong order (swap zf and zg in the control-0 block) is still trace-preserving, has `P(+) = 1/2`, and has a Choi matrix different from the reference.
-* **Closure counts.** 3 without simplify, 0 with simplify. Report the instruction counts
-  next to Python's 934 and 44; they need not match exactly.
-
-### 12.4 Frontend negative tests (`Test/Frontend.lean`)
-
-* `PrematureAwait`.
-* `BranchResourceMismatch`, both from different variables and from the same variables in
-  a different order before canonicalisation.
-* `LinearDuplicate` and `LinearUnused`.
-* `BoolInQMode`, `MeasInQMode`.
-* `HigherOrderCif`.
-* Dialect round trip: the same source under `lics` and under `new` yields mirrored `Mux`
-  arms.
-
----
-
-## 13. Documentation
-
-* `README.md` (English) and `README.ja.md` (Japanese; the current README content moves
-  there): build, test, CLI and status.
-* `docs/en/` and `docs/ja/` with identical file sets:
-  * `overview.md`
-  * `language.md` (syntax, dialects, typing)
-  * `compiler.md` (passes, layouts, wire kinds)
-  * `proofs.md` (theorem map = §9.1, TCB, axiom policy)
-  * `cli.md`
-  * `testing.md`
-* `docs/architecture-plan.md` (this file) stays the engineering source of truth. The
-  Python and tex files remain as references.
-
----
-
-## 14. Module map and Lake configuration
-
-```
-Qif.lean                         -- umbrella for the executable library
-Qif/Algebra/QOmega.lean          Qif/Algebra/Scalar.lean (class only; QOmega instance)
-Qif/Syntax.lean                  -- umbrella: Syntax/Ty, Syntax/Context, Syntax/Term, Syntax/Program
-Qif/Circuit.lean                 -- umbrella: Circuit/Gate, Circuit/Basic, Circuit/Route, Circuit/Close
-Qif/Compile.lean                 Qif/Compile/{Pad,Cut,Machine}.lean
-Qif/Dilate.lean
-Qif/Simplify.lean                Qif/Simplify/Subst.lean
-Qif/Compiler.lean                -- pipeline + Options + Artifact (replaces the skeleton Passes)
-Qif/Frontend/{Token,Lexer,Surface,Parser,Infer,Elab}.lean
-Qif/Backend/{Flat,Sim,QASM,Layout}.lean
-QifProof.lean                    -- umbrella for the proof library
-QifProof/Algebra/Sum.lean        QifProof/Linear/{Basis,Mat,Perm,Block,DSum,Super}.lean
-QifProof/Circuit/{Gate,Semantics,Mux,Route,Close,NonSignal}.lean
-QifProof/Semantics/{Hilb,CPM}.lean
-QifProof/Causal/{Objects,Category,Leafwise,Rules,Orient,Link}.lean
-QifProof/Compile/{Spec,Correct,Legal,Machine}.lean
-QifProof/Simplify/{Subst,Correct}.lean
-QifProof/Dilate/Correct.lean     QifProof/Adequacy.lean
-QifProof/Backend/{Flat,Sim}.lean QifProof/Examples/*.lean
-QifProof/Audit.lean
-Cli/Main.lean                    Main.lean (smoke, kept)
-Test/{Main,Regression,Switch,Frontend}.lean
-examples/*.qif                   scripts/audit.sh
-```
-
-Target `lakefile.toml` (from Phase 2 on):
-
-```toml
-name = "qif"
-version = "0.2.0"
-defaultTargets = ["Qif", "QifProof", "qifc", "smoke"]
-testDriver = "qif-test"
-
-[[lean_lib]]
-name = "Qif"
-
-[[lean_lib]]
-name = "QifProof"
-
-[[lean_exe]]
-name = "smoke"
-root = "Main"
-
-[[lean_exe]]
-name = "qifc"
-root = "Cli.Main"
-
-[[lean_exe]]
-name = "qif-test"
-root = "Test.Main"
-```
-
-`lake test` running a `testDriver` executable was verified on 4.36 (Appendix A.6).
-
----
-
-## 15. Milestones
-
-Each phase ends with a green **acceptance check**:
-* `lake build` has no errors and no `sorry` warnings;
-* `lake test` passes where present;
-* `lake exe smoke` exits 0;
-* `scripts/audit.sh` is clean;
-* `Audit.lean`'s `#guard_msgs` hold.
-
-| Phase | Content | Depends on | Acceptance (beyond the green check) |
-|---|---|---|---|
-| **P1** ✓ | toolchain 4.36.0, manifest, this plan | — | done |
-| **P2** ✓ (except `Super`) | `Scalar`, `QOmega` (+ ring and star laws), `Sum`, `Basis`, `Mat`, `Super` | P1 | the 8×8 `H⊗H⊗H` involution by `decide +kernel`; `Mat` laws proved generically |
-| **P3** (partial) | `Gate`, `Circuit` IR, `denote`, T1–T3, `Route`, `regroup`, `injCircuit`, `Flat` lowering + `Sim` | P2 | `muxGate_denote`; `Sim` agrees with `denote` on 50 random small circuits (test) |
-| **P4** (T4 done) | `closeFirst`, `closeAll`, `NonSignal`, T4, T5 | P3 | tex §8 example (four-step basis trace) as a theorem; regression tests 17–18 |
-| **P5** | Syntax refactor (`Split`, full `Term`, `TyIso`, `Program`), `Term.denote`, port `Main.lean` examples | P2 | existing `smoke` output unchanged; `Term.denote` of the function-valued SWITCH = `mux(GF, FG)` by `decide +kernel` |
-| **P6** | `compile`, `Pad`, `Cut`, `Machine`; T6–T8; regression suite 1–10, 12–16 | P3, P4, P5 | all regression tests pass exactly; closure counts equal Python's |
-| **P7** | causal semantics, T9–T11 | P6 | `compile_spec` unconditional and in `Audit.lean` |
-| **P8** | `subst`, `simplify`, T12 | P5 (proofs), P6 (tests) | SWITCH: 0 closures after simplify |
-| **P9** | `Term.cpm`, `dilate`, T13, T14 | P6 (+ P7 for the unsimplified path), P8 | `adequacy_fo` in `Audit.lean` |
-| **P10** | frontend (lexer, parser, infer, elab, dialects, negative tests) | P5 | design-note program parses; all §12.4 tests pass |
-| **P11** | QASM2/3, `Layout`, decomposition, T15, `qifc` | P3, P6, P9 | `qifc examples/switch.qif --emit qasm3` succeeds; golden files |
-| **P12** | integration `Test/Switch.lean`, bilingual docs, README split | P8–P11 | all §12.3 checks exact; docs complete |
-| P13 (optional) | qcase / sectors (`Circuit.dsum`), regression test 11 | P6, P7 | |
-
-**Batch A status (2026-12-13).**
-* **Checks.** All pass:
-  * `lake build`: 58 jobs, 0 errors, 0 warnings;
-  * `lake exe smoke`: output unchanged;
-  * the `#guard_msgs` of `QifProof/Audit.lean`: only `propext`, `Classical.choice` and
-    `Quot.sound`;
-  * grep: no `sorry`, `axiom` or `native_decide`.
-* **P2 — done except `Super`.**
-  * `Scalar`/`CliffordT`.
-  * `QOmega`: `instCommRing`, the `star` laws, `normSq` positivity.
-  * `Sum`, `Basis`, `Mat`, plus `Perm`, `Block` and `DSum`.
-* **P3 — done:**
-  * `Gate`: every gate is unitary, and `mat_adj` holds;
-  * the IR, `denote`, T1 (`denote_unitary`), T2 (`denote_adjoint`), `denote_ctrl`;
-  * `muxGate` phase-exact: `muxGate_apply`, `muxGate_ket`, `muxGate_plus` and
-    `muxGate_denote_qubit`, plus `decide +kernel` examples.
-* **P3 — open:** `Route`, `injCircuit`, `Flat`, `Sim`.
-* **P4 — done:** `closeFirst`, `NonSignal`, T4 (Lemma 1, §9.2).
-* **P4 — open:** `closeAll`, T5, the tex §8 example.
-* **Deviations from §4–§6.**
-  * `Basis` and `Gate.ports` are `@[reducible]`; instance search and `decide` need this.
-  * `Mat` stays a plain `def`. A reducible `Mat` breaks `Add`/`DecidableEq` instance
-    search.
-  * The qudit gate is `Gate.xd (d) (k : Fin d)`.
-  * `muxGate g₀ g₁` takes `(h : g₁.ports = g₀.ports := by decide)`.
-  * `lakefile.toml` targets are `Qif`, `QifProof` and `smoke` until `qifc`/`qif-test`
-    exist.
-* **Lean 4.36 limitation.** A simp lemma whose left side has pair patterns on
-  over-applied `Mat` terms does not fire. Such lemmas are stated over general points, or
-  applied with `rw`/`congr`.
-
-**Batch B status (2026-12-13).**
-* **Checks.** All pass:
-  * `lake build`: 91 jobs, 0 errors, 0 warnings (wall clock ≈ 40 s; the kernel tests
-    `QifProof/Test/Switch.lean` ≈ 35 s and `QifProof/Test/Regression.lean` ≈ 38 s dominate);
-  * `lake exe smoke`: SWITCH on both pipelines, and all regression cases on both pipelines;
-  * the `#guard_msgs` of `QifProof/Audit.lean` (now including the simulator theorems and every
-    kernel test): only `propext`, `Classical.choice` and `Quot.sound`;
-  * grep: no `sorry`, `axiom` or `native_decide`.
-* **P3 — done:**
-  * `Route` (`recast`, `routeSplit` with an in-order fast path, `routeSplitInv`), `injCircuit`;
-  * the exact sparse simulator `Qif/Sim.lean`;
-  * `QifProof/Sim.lean`:
-    * `run_spec` — `run c false` implements `denote c` and `run c true` implements
-      `(denote c)†`, at every stride;
-    * `apply_eq_denote` — `toVec (apply c v) = denote c ⬝ toVec v`;
-    * `apply_get`, `apply_basis`, `apply_batch` — the batched column extraction used by
-      `Channel.columns` and by the regression checks.
-* **P4:** `closeAll` is done; T5 and the tex §8 example are still open.
-* **P5/P6/P8/P9, executable side:**
-  * the full `Term` (Q and C modes, `glob`, `cif`, `meas`, `ket`, `bconst`);
-  * `dilate`, `simplify` (R1–R3; passes repeat while candidate redexes remain, at most 8) and
-    `compile`;
-  * the concrete `Passes` instance `passes`, `pipeline` and `Program`.
-
-  Every pass is structurally recursive, so the kernel evaluates it.  The proofs T6–T14 are
-  still open.
-* **Channels.** `Qif/Channel.lean` extracts the exact Stinespring isometry, the Choi matrix,
-  outputs, expectations and the trace sum.  `Compiled.checkClean` and `Compiled.checkFull`
-  compare a compiled Q-term with a dense target, using one batched simulation.
-* **P12 (partial) — `QifProof/Test/Switch.lean`.** For the C-mode SWITCH (globals `Dz`, `Dx`,
-  bound once outside `qif` and used in opposite orders), checked by `decide +kernel`:
-  * `dilate → compile`: 3 closures;
-  * `dilate → simplify → compile`: 0 closures, no work register;
-  * the two isometries are equal;
-  * clean;
-  * Choi matrix = `K_ij = |0⟩⟨0| ⊗ F_i G_j + |1⟩⟨1| ⊗ G_j F_i`;
-  * trace sum 4;
-  * `P(+) = 3/4`;
-  * with the environment sinks swapped in one branch, `P(+) = 1/2`.
-* **P6 tests — `QifProof/Test/Regression.lean`.** Fifteen Python regressions plus the smoke
-  example: `compile` and `compile ∘ simplify` both match the exact target (`all_work` cases as
-  `target ⊗ I`), with closure counts and a negative control.  Not ported: `qcase` (P13), and
-  the generic closure case, which is covered by the proved `closeFirst_denote`.
-* **Kernel-performance notes.**
-  * The kernel substitutes `let`s instead of sharing them, so a simulated vector must occur
-    once.  Columns are batched under an outer tag (`apply_batch`) and compared once as sorted
-    lists.
-  * `Sim` merges only after `H`; all other gates are monomial.
-  * Trivial block swaps are skipped.
-  * Theorems in one file are kernel-checked in parallel, so per-theorem profiler times
-    overlap.
-
-**Batch C status (2026-12-13).**
-* **Checks.** All pass:
-  * `lake build`: 126 jobs, 0 errors, 0 warnings;
-  * `lake exe smoke`: output unchanged;
-  * the `#guard_msgs` of `QifProof/Audit.lean`: 112 entries, each depending only on (a subset
-    of) `propext`, `Classical.choice` and `Quot.sound`;
-  * grep: no `sorry`, `axiom` or `native_decide`.
-* **Naming.**
-  * The source paper of the C-mode extension is cited as the QC-QC arXiv paper.
-  * The dialect is called `qcqc` (`docs/qcqc-qif-design.md`, `python/qcqc_bridge.py`).
-* **P5 — dilation (`QifProof/Dilate.lean`).**
-  * `Term.judgment_quantum`, `Term.quantumEverywhere`: every Q-derivation is quantum.
-  * `dilate_typed`, `dilate_quantum`, `Program.dilated_quantum`: dilation is total and lands
-    in Q-mode over `Γ♯, α, ζ`.
-  * `simplify_ctx`.
-* **T8 — machine (`QifProof/Machine.lean`).**
-  * `progress`, `step_deterministic`, `steps_link`, `steps_eval`, `run_eq_compile`,
-    `run_init`, `terminates`.
-  * `run_init` (enough fuel ⇒ the machine returns `compile t`) and `terminates` replace
-    `steps_le_cost`.
-* **Pure semantics and T12 (`QifProof/Semantics/{Asn,Pure,Simplify}.lean`).**
-  * `sem`/`denoteQ` is the tensor semantics ⟦t⟧_Q.
-  * `denoteQ_simplify`, `sem_simplify`: `simplify` preserves ⟦t⟧_Q.  Supporting lemmas:
-    `sem_substAt`, `sem_beta`, `sem_pairBeta`, `sem_pushMux`.
-* **T6/T7 — compile soundness (`QifProof/Compile/{Route,Apply,Spec,Leaf,Mux,Cut,Sound}.lean`).**
-  * Rule lemmas: `gateV_spec`, `injV_spec`, `castV_spec`, `muxV_spec`, `appV_spec`,
-    `letPairV_spec`, `letSeqV_spec`.
-  * `closeAll_apply` is Lemma 1 iterated over the closure list.
-  * `compileM_spec` and `compile_spec_of_legal` (T6, under `linksLegal`).
-  * `compile_spec_firstOrder` (T7, unconditional when every cut formula has no negative port;
-    via `linksLegal_of_firstOrder`).
-  * `compile_denote_of_legal`, `compile_apply_ket0`, `compile_apply_ket0_firstOrder`: eq. (1)
-    entrywise and on vectors.
-  * `compile_simplify_denote_of_legal`: the compiled simplified program realises the original
-    ⟦t⟧_Q.
-* **T13/T14 — CPM semantics and adequacy.**
-  * `QifProof/Semantics/CPM.lean`: `cpm` is the doubled (compact-closed CPM) tensor semantics
-    of C-derivations.
-    * `meas` dephases, `bconst`/`ket` are `|b⟩⟨b|`, `cif` is the classical mixture, `embed` is
-      `U · U†`, and `glob` is its body.
-    * `Dilated.tensor` reads a dilation with `α = |1⟩` and `ζ` traced.
-  * `QifProof/Semantics/Adequacy.lean`: `cpm_eq_dilate` / `cpm_dilateM` (**T13**, all types,
-    unconditional).
-    * The `cif` case uses `discard_tensor` (control traced), `mux_tensor`, `arm_tensor` and
-      `drain_norm` (each arm's padding is a normalised pure environment state).
-  * `QifProof/Compile/Adequacy.lean` (**T14**):
-    * `adequacy_of_legal`, `adequacy_simplify_of_legal`: `cpm M` is the traced, clean-work
-      reading `tracedCircuit` of `compile (dilate M)`, or of `compile (simplify (dilate M))`.
-    * `adequacy_firstOrder`, `adequacy_simplify_firstOrder`: the same without hypotheses when
-      the cuts are first-order.
-    * `firstOrderCutsB` decides this on concrete programs.
-  * `QifProof/Test/SwitchAdequacy.lean`: `switch_adequacy`, unconditional end-to-end adequacy
-    of SWITCH.  `firstOrderCuts` of the simplified dilated body is checked by `decide +kernel`.
-* **Deviations.**
-  * T14 is stated entrywise for all `Γ`, `a` and arbitrary `ρ`, `ρ'`.  For first-order `Γ`, `a`
-    it is the density-matrix equation of the design note.
-    * `s_Δ` (diagonal embedding) and `r_A` (dephasing of `Bool` outputs) are the identity on
-      the basis states the statement quantifies over.
-  * T7 is named `linksLegal_of_firstOrder` / `compile_spec_firstOrder`.
-* **Open.**
-  * T9–T11: the causal semantics.  This includes discharging `linksLegal` for higher-order cut
-    formulas, i.e. the fundamental lemma of the `Caus` construction (Lemma 3).  It is
-    research-level and not attempted.  Until it is proved, T6 and T14 carry `linksLegal` as an
-    explicit hypothesis.  It holds automatically for first-order cuts (T7), hence for every
-    simplified program without closures, such as SWITCH.
-  * T5 and the tex §8 example.
-  * P10–P13.
-
-**Parallelism.** P10 can start right after P5. P7 can proceed alongside P8–P11, because
-the verified SWITCH path needs only P6 + P8 + P9.
-
----
-
-## 16. Risk register
-
-| Risk | Likelihood | Impact | Mitigation |
-|---|---|---|---|
-| Affine causal semantics: the ◁ definition or the Theorem 27 analogue fails or is hard | medium | P7 slips | Staged theorems (§9.4): T6 + T7 already cover all first-order-cut and simplified programs. Transcribe HT Defs 17/18/20 first. If the affine route fails, fall back to `Caus[CPM]` over an ordered subfield (ℚ(√2) is ordered and decidable), keeping T5 by restricting to K in the span of channels. |
-| Dependent-type friction (casts on `++`, `flatMap`) | medium | slow proofs | `Split` indexing (validated); `castPorts` and `Basis.cast` simp lemmas; computed indices in definitions |
-| Kernel `decide` too slow | low | — | limit to ≤ 16×16; larger checks in `qif-test` |
-| Gate-count blow-up (3^p) in the higher-order path | certain, by design | test time | IR sharing; tests use the higher-order SWITCH (p = 3) only; simplify by default in `qifc` |
-| `grind` regressions with a toolchain bump | low | — | toolchain pinned; component simp lemmas keep goals in pure `Rat`/`Int` |
-| `inj` with non-power-of-2 dims cannot be emitted as qubits | certain | QASM only | IR and `Sim` support all dims; `lower` reports a clear `LowerError` |
-
----
-
-## 17. Appendix A — Lean 4.36 probe evidence (Phase 1)
-
-Probes were run in a scratch directory outside the source tree and were not committed.
-
-1. **Toolchain.** v4.19.0: `lake build` succeeds, `lake exe smoke` prints
-   `dyld[…]: __DATA_CONST segment missing SG_READ_ONLY flag in …/smoke`. v4.36.0:
-   `lake clean && lake build` completes 18 jobs, and `smoke` prints
-   `mux + apply: [2, 2] -> [2, 2]` and `environment sink: [] -> [2]`, then exits 0.
-2. **Exact arithmetic.**
-   * `example : (1 : Rat) / 2 + 1 / 4 = 3 / 4 := by decide +kernel` succeeds; plain
-     `decide` gets stuck on `Rat`, so use `+kernel`.
-   * `#synth Lean.Grind.Field Rat` gives `Lean.Grind.instFieldRat`.
-   * The axioms of a `grind` proof are `[propext, Classical.choice, Quot.sound]`.
-3. **`QOmega`.**
-   * The full `Lean.Grind.CommRing QOmega` instance is proved field by field with
-     `ext <;> simp <;> grind`, given component simp lemmas and a single `OfNat` family.
-   * `example (x y : QOmega) : (x + y) * (x - y) = x * x - y * y := by grind` succeeds.
-   * `invSqrt2 * invSqrt2 * 2 = 1` and `ω * ω = i` hold by `decide +kernel`.
-   * `Mat.beq (Mat.mul H₃ H₃) (Mat.id [2,2,2]) = true` for `H₃ = H⊗H⊗H` holds by
-     `decide +kernel`; the whole file takes about 2.6 s.
-   * A negative control (`H·H = 0`) correctly fails.
-4. **Dependent matching.**
-   * Under `++` indices the redex
-     `letSeq (mux c t e) (app (var _) x) (var _)` fails with
-     *"Dependent elimination failed: Failed to solve equation `a.arr b :: Δ = List.append Γ Δ`"*.
-   * Under `Split` indices it compiles, together with `Split.reassoc`,
-     `Split.nilLeft`/`nilRight` and the complete total rewrite
-     `push : Term Γ r → Option (Term Γ r)`.
-5. **Sum library.**
-   * `lsum_add`, `lsum_mul_left` and `lsum_comm` over an arbitrary
-     `[Lean.Grind.CommRing K]` are proved by induction plus `grind`.
-   * `#guard_msgs in #print axioms lsum_comm` works as a build-time audit.
-   * `deriving DecidableEq` on `Ty` with the `0 < d` field works.
-6. **Lake.** `testDriver = "unit"` with `[[lean_exe]] name = "unit"` makes `lake test`
-   build and run the executable.
+| Kernel evaluation of the machine in tests becomes slow | tests use fuel `100000` and small examples; the termination theorem makes fuel only an execution budget |
+| Phase 2 private sorts change the width arithmetic | count vectors are introduced behind the existing `Nat` widths as a sortwise product; Phase 1 proofs are reused per sort |
+| Phase 3 needs formal power series of matrices | keep coefficients as finite lists indexed by round; no analysis is needed for `Return_{≤n}` |
+| Fuel exhaustion in the executable on large programs | `compileQ` reports an explicit error; `Options.fuel` is configurable |

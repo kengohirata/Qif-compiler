@@ -9,13 +9,13 @@ into a `FlatCircuit`: a list of multi-controlled qubit gates on `n` physical qub
 See `docs/architecture-plan.md` §6.5.
 
 * A wire of dimension `2ᵏ` is `k` qubits, most significant bit first (big-endian, matching
-  `Basis.flat`); a wire of dimension `1` has no qubit.  Any other dimension, and the qudit shift
-  `Gate.xd`, is reported as an error.
+  `Basis.flat`); a wire of dimension `1` has no qubit.  Any other dimension is reported as an
+  error (the compiler only produces qubit wires).
 * `id`, `regroup` and `bswap` emit **no gate**: they only relabel qubits (`regroup` keeps the
   big-endian flat index, hence the bit string; `bswap` exchanges two blocks of qubits).
 * `comp` concatenates; `par` lowers its two halves on disjoint qubits.
-* `adjoint` runs the lowering *backwards* (as `Sim.run c true` does): every gate becomes its
-  `Gate.adj` and the order is reversed.
+* The lowering is strictly forward: gates are emitted as they are, in circuit order.  There is
+  no adjoint and no gate is ever inverted.
 * `mux a₀ a₁` (control = the last wire, qubit `q`) emits arm 0 with an extra negative control on
   `q` and arm 1 with an extra positive control on `q`.  Relabellings inside an arm cost nothing,
   but the two arms may end in different layouts `o₀ ≠ o₁` of the same qubits.  Arm 0 is then
@@ -30,7 +30,7 @@ the flat semantics equals `Circuit.denote c` up to the qubit relabelling.
 
 namespace Qif
 
-/-- The qubit gates: the fragment of `Gate` without the qudit shift `xd`. -/
+/-- The qubit gates of the flat backend (in bijection with `Gate`). -/
 inductive QGate where
   | x | y | z | h | s | sdg | t | tdg
   | cx | cz | swap
@@ -60,29 +60,20 @@ def arity : QGate → Nat
   | cx | cz | swap => 2
   | ccx => 3
 
-/-- The inverse gate (`S ↔ S†`, `T ↔ T†`, the others are involutions). -/
-def adj : QGate → QGate
-  | s => sdg
-  | sdg => s
-  | t => tdg
-  | tdg => t
-  | g => g
-
-/-- The qubit gate of a structured gate, if any. -/
-def ofGate? : Gate → Option QGate
-  | .x => some x
-  | .y => some y
-  | .z => some z
-  | .h => some h
-  | .s => some s
-  | .sdg => some sdg
-  | .t => some t
-  | .tdg => some tdg
-  | .cx => some cx
-  | .cz => some cz
-  | .swap => some swap
-  | .ccx => some ccx
-  | .xd _ _ => none
+/-- The flat gate of a structured gate. -/
+def ofGate : Gate → QGate
+  | .x => x
+  | .y => y
+  | .z => z
+  | .h => h
+  | .s => s
+  | .sdg => sdg
+  | .t => t
+  | .tdg => tdg
+  | .cx => cx
+  | .cz => cz
+  | .swap => swap
+  | .ccx => ccx
 
 /-- The OpenQASM (`stdgates.inc` / `qelib1.inc`) name. -/
 def name : QGate → String
@@ -102,14 +93,8 @@ def name : QGate → String
 theorem toGate_ports (g : QGate) : g.toGate.ports = List.replicate g.arity 2 := by
   cases g <;> rfl
 
-theorem toGate_adj (g : QGate) : g.adj.toGate = g.toGate.adj := by
+theorem toGate_ofGate (g : Gate) : (ofGate g).toGate = g := by
   cases g <;> rfl
-
-theorem arity_adj (g : QGate) : g.adj.arity = g.arity := by
-  cases g <;> rfl
-
-theorem toGate_ofGate? {g : Gate} {q : QGate} (h : ofGate? g = some q) : q.toGate = g := by
-  cases g <;> simp [ofGate?] at h <;> subst h <;> rfl
 
 end QGate
 
@@ -233,65 +218,53 @@ def fixup : List Nat → List Nat → List FlatGate
 
 /-! ## The lowering -/
 
-/-- Lower `c` (or `c†` when `adj`) starting from the physical layout `L` of its input wires
-(of `xs`, or of `ys` when `adj`).  Returns the gates and the layout of the output wires. -/
-def lowerAux : {xs ys : Ports} → Circuit xs ys → Bool → List Nat →
+/-- Lower `c` starting from the physical layout `L` of its input wires.  Returns the gates (in
+circuit order) and the layout of the output wires. -/
+def lowerAux : {xs ys : Ports} → Circuit xs ys → List Nat →
     Except String (List FlatGate × List Nat)
-  | _, _, .id _, _, L => .ok ([], L)
-  | _, _, .gate g, adj, L =>
-    match QGate.ofGate? g with
-    | none => .error s!"lower: the qudit gate {repr g} has no qubit lowering (only qubit \
-        gates can be emitted; programs over qudits can be simulated exactly with `Qif.Sim`)"
-    | some q =>
-      if L.length = q.arity then .ok ([⟨if adj then q.adj else q, [], L⟩], L)
-      else .error "lower: internal error (gate arity does not match its wires)"
-  | _, _, .bswap xs ys, adj, L =>
-    match portBits (if adj then ys else xs) with
+  | _, _, .id _, L => .ok ([], L)
+  | _, _, .gate g, L =>
+    let q := QGate.ofGate g
+    if L.length = q.arity then .ok ([⟨q, [], L⟩], L)
+    else .error "lower: internal error (gate arity does not match its wires)"
+  | _, _, .bswap xs _, L =>
+    match portBits xs with
     | .error e => .error e
     | .ok k =>
       if k ≤ L.length then .ok ([], L.drop k ++ L.take k)
       else .error "lower: internal error (block swap wider than its wires)"
-  | _, _, .regroup .., _, L => .ok ([], L)
-  | _, _, .comp c₁ c₂, adj, L =>
-    if adj then
-      match lowerAux c₂ true L with
+  | _, _, .regroup .., L => .ok ([], L)
+  | _, _, .comp c₁ c₂, L =>
+    match lowerAux c₁ L with
+    | .error e => .error e
+    | .ok (g₁, M) =>
+      match lowerAux c₂ M with
       | .error e => .error e
-      | .ok (g₂, M) =>
-        match lowerAux c₁ true M with
-        | .error e => .error e
-        | .ok (g₁, O) => .ok (g₂ ++ g₁, O)
-    else
-      match lowerAux c₁ false L with
-      | .error e => .error e
-      | .ok (g₁, M) =>
-        match lowerAux c₂ false M with
-        | .error e => .error e
-        | .ok (g₂, O) => .ok (g₁ ++ g₂, O)
-  | _, _, .par (xs := xs) (ys := ys) c₁ c₂, adj, L =>
-    match portBits (if adj then ys else xs) with
+      | .ok (g₂, O) => .ok (g₁ ++ g₂, O)
+  | _, _, .par (xs := xs) c₁ c₂, L =>
+    match portBits xs with
     | .error e => .error e
     | .ok k =>
       if k ≤ L.length then
-        match lowerAux c₁ adj (L.take k) with
+        match lowerAux c₁ (L.take k) with
         | .error e => .error e
         | .ok (g₁, A) =>
-          match lowerAux c₂ adj (L.drop k) with
+          match lowerAux c₂ (L.drop k) with
           | .error e => .error e
           | .ok (g₂, B) => .ok (g₁ ++ g₂, A ++ B)
       else .error "lower: internal error (parallel block wider than its wires)"
-  | _, _, .mux c₀ c₁, adj, L =>
+  | _, _, .mux c₀ c₁, L =>
     match L.getLast? with
     | none => .error "lower: internal error (mux without a control qubit)"
     | some q =>
-      match lowerAux c₀ adj L.dropLast with
+      match lowerAux c₀ L.dropLast with
       | .error e => .error e
       | .ok (g₀, o₀) =>
-        match lowerAux c₁ adj L.dropLast with
+        match lowerAux c₁ L.dropLast with
         | .error e => .error e
         | .ok (g₁, o₁) =>
           .ok ((g₀ ++ fixup o₀ o₁).map (FlatGate.addCtrl q false) ++
             g₁.map (FlatGate.addCtrl q true), o₁ ++ [q])
-  | _, _, .adjoint c, adj, L => lowerAux c (!adj) L
 
 /-- **Flat lowering.** The input wires are laid out on the qubits `0 … n-1` in big-endian order;
 the output layout is whatever the free relabellings produced. -/
@@ -302,7 +275,7 @@ def lower {xs ys : Ports} (c : Circuit xs ys) : Except String FlatCircuit :=
     match portBits ys with
     | .error e => .error e
     | .ok _ =>
-      match lowerAux c false (List.range n) with
+      match lowerAux c (List.range n) with
       | .error e => .error e
       | .ok (gs, out) =>
         .ok { nQubits := n, gates := gs, inputs := List.range n, outputs := out,

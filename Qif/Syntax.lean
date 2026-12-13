@@ -8,8 +8,11 @@ import Qif.Circuit.Gate
 positions go to which premise, and `Exchange` (data, in `Type`) is an explicit permutation, so
 exchanging two variables of equal type is still observable.
 
-* **Q-mode** (`Mode.q`) is the pure LICS language: linear λ, tensors, the BV `seq` connective with
-  `letSeq`, `awaitQ`, `expose`, associators and interchange, gates, `inj`, casts and `mux`.
+* **Q-mode** (`Mode.q`) is the pure LICS language over qubits and finite qubit registers
+  (`docs/seq-progress.tex` p. 2): linear λ, tensors, the BV `seq` connective with `letSeq`,
+  `awaitQ`, `expose`, both associators (no positional restriction) and interchange, named
+  forward gates, zero-extension injections `inj`, first-order register regroupings `cast` and
+  coherent control `mux`.
 * **C-mode** (`Mode.c`) adds the QC-QC arXiv paper's measurement, classical `Bool` (`bconst`), classical `cif`,
   environment basis states (`ket`), closed global instantiation (`glob`) and `embed` of
   Q-terms.
@@ -23,14 +26,16 @@ inductive Mode where
 
 inductive Ty where
   | one | bit
-  | qudit (d : Nat) (positive : 0 < d)
+  /-- A register of `k` qubits (dimension `2ᵏ`, big-endian). Registers are expanded into bits
+  by the compiler (`seq-progress.tex` p. 2). -/
+  | qreg (k : Nat)
   | tensor (a b : Ty)
   | seq (a b : Ty)
   | arr (a b : Ty)
   deriving DecidableEq, Repr
 
 /-- A qubit. -/
-abbrev Q : Ty := .qudit 2 (by decide)
+abbrev Q : Ty := .qreg 1
 /-- An environment sink `2 ⊸ I`: no positive port, one negative port (a physical output). -/
 abbrev sink : Ty := .arr Q .one
 abbrev Ctx := List Ty
@@ -55,15 +60,15 @@ def Ty.eraseBit : Ty → Ty
   | .arr a b => .arr a.eraseBit b.eraseBit
   | t => t
 
-/-- Normal form used by casts: `I ≅ qudit 1` and `qudit n ⊗ qudit m ≅ qudit (n·m)`
-(Python `normal`).  Casts are the mixed-radix (big-endian) regroupings. -/
+/-- Normal form used by casts: `I ≅ qreg 0` and `qreg n ⊗ qreg m ≅ qreg (n + m)`.
+Casts are the big-endian regroupings of qubit registers (the identity on the bit list). -/
 def Ty.norm : Ty → Ty
-  | .one => .qudit 1 (by decide)
+  | .one => .qreg 0
   | .bit => .bit
-  | .qudit d h => .qudit d h
+  | .qreg k => .qreg k
   | .tensor a b =>
     match a.norm, b.norm with
-    | .qudit n hn, .qudit m hm => .qudit (n * m) (Nat.mul_pos hn hm)
+    | .qreg n, .qreg m => .qreg (n + m)
     | a', b' => .tensor a' b'
   | .seq a b => .seq a.norm b.norm
   | .arr a b => .arr a.norm b.norm
@@ -73,18 +78,21 @@ def Mode.admits : Mode → Ty → Bool
   | .q, a => a.quantum
   | .c, _ => true
 
+/-- First-order and quantum: the types of named gates, regroupings and injections. -/
+def Ty.qfo (a : Ty) : Bool := a.quantum && a.fo
+
 theorem Ty.quantum_eraseBit : (a : Ty) → a.eraseBit.quantum = true
-  | .one | .bit | .qudit _ _ => rfl
+  | .one | .bit | .qreg _ => rfl
   | .tensor a b | .seq a b | .arr a b => by
     simp [Ty.eraseBit, Ty.quantum, quantum_eraseBit a, quantum_eraseBit b]
 
 theorem Ty.fo_eraseBit : (a : Ty) → a.eraseBit.fo = a.fo
-  | .one | .bit | .qudit _ _ => rfl
+  | .one | .bit | .qreg _ => rfl
   | .tensor a b | .seq a b => by simp [Ty.eraseBit, Ty.fo, fo_eraseBit a, fo_eraseBit b]
   | .arr _ _ => rfl
 
 theorem Ty.eraseBit_of_quantum : (a : Ty) → a.quantum = true → a.eraseBit = a
-  | .one, _ | .qudit _ _, _ => rfl
+  | .one, _ | .qreg _, _ => rfl
   | .tensor a b, h | .seq a b, h | .arr a b, h => by
     simp only [Ty.quantum, Bool.and_eq_true] at h
     simp [Ty.eraseBit, eraseBit_of_quantum a h.1, eraseBit_of_quantum b h.2]
@@ -175,7 +183,8 @@ def Gate.ty : Gate → Ty
   | .x | .y | .z | .h | .s | .sdg | .t | .tdg => Q
   | .cx | .cz | .swap => .tensor Q Q
   | .ccx => .tensor Q (.tensor Q Q)
-  | .xd d k => .qudit d k.pos
+
+theorem Gate.qfo_ty (g : Gate) : g.ty.qfo = true := by cases g <;> rfl
 
 namespace Exchange
 
@@ -210,10 +219,13 @@ inductive Term : Mode → Ctx → Ty → Type where
   | letPair {m : Mode} : Split Γ Γ₁ Γ₂ → Term m Γ₁ (.tensor a b) → Term m (a :: b :: Γ₂) c →
       Term m Γ c
   -- Q only: LICS primitives and BV structure
+  /-- A named forward gate (an uninterpreted symbol admitting controlled execution). -/
   | gate (g : Gate) : Term .q [] (.arr g.ty g.ty)
-  | inj (n N : Nat) (hn : 0 < n) (h : n ≤ N) :
-      Term .q [] (.arr (.qudit n hn) (.qudit N (Nat.lt_of_lt_of_le hn h)))
-  | cast (a b : Ty) (h : a.norm = b.norm) (ha : a.quantum = true) (hb : b.quantum = true) :
+  /-- Zero extension `|i⟩ ↦ |0…0 i⟩` of a `k`-qubit register into `K ≥ k` qubits. -/
+  | inj (k K : Nat) (h : k ≤ K) : Term .q [] (.arr (.qreg k) (.qreg K))
+  /-- A regrouping of qubit registers between first-order types with the same normal form.
+  Higher-type regroupings are derived forms (`seq-progress.tex` p. 2). -/
+  | cast (a b : Ty) (h : a.norm = b.norm) (ha : a.qfo = true) (hb : b.qfo = true) :
       Term .q [] (.arr a b)
   | seq : Split Γ Γ₁ Γ₂ → Term .q Γ₁ a → Term .q Γ₂ b → Term .q Γ (.seq a b)
   | letSeq : Split Γ Γ₁ Γ₂ → Split Γ₂ Δ Θ → Term .q Γ₁ (.seq a b) →
@@ -261,11 +273,11 @@ abbrev letSeq' {Γ Δ Θ : Ctx} {a b c d : Ty} (M : Term .q Γ (.seq a b)) (N₁
   .letSeq (List.append_assoc Γ Δ Θ ▸ Split.cat Γ (Δ ++ Θ)) (Split.cat Δ Θ) M N₁ N₂
 abbrev embedQ {Γ : Ctx} {a : Ty} (t : Term .q Γ a) (hΓ : Γ.all Ty.quantum = true := by decide)
     (ha : a.quantum = true := by decide) : Term .c Γ a := .embed hΓ ha t
-abbrev cast' (a b : Ty) (h : a.norm = b.norm := by decide) (ha : a.quantum = true := by decide)
-    (hb : b.quantum = true := by decide) : Term .q [] (.arr a b) := .cast a b h ha hb
-/-- `inj n N`, with the side conditions by `decide`. -/
-abbrev inj' (n N : Nat) (hn : 0 < n := by decide) (h : n ≤ N := by decide) :
-    Term .q [] (.arr (.qudit n hn) (.qudit N (Nat.lt_of_lt_of_le hn h))) := .inj n N hn h
+abbrev cast' (a b : Ty) (h : a.norm = b.norm := by decide) (ha : a.qfo = true := by decide)
+    (hb : b.qfo = true := by decide) : Term .q [] (.arr a b) := .cast a b h ha hb
+/-- `inj k K`, with the side condition by `decide`. -/
+abbrev inj' (k K : Nat) (h : k ≤ K := by decide) :
+    Term .q [] (.arr (.qreg k) (.qreg K)) := .inj k K h
 
 /-- Number of derivation nodes. -/
 def size {m : Mode} {Γ : Ctx} {a : Ty} : Term m Γ a → Nat

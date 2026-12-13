@@ -5,8 +5,10 @@ import Qif.Circuit.Gate
 
 `Circuit xs ys` is a unitary from the wires `xs` to the wires `ys`, built from primitive gates,
 block swaps, regroupings (identity on the big-endian flat index), sequential and parallel
-composition, coherent control (`mux`, control **last**) and adjoints.  Its matrix semantics is
-`QifProof/Circuit/Semantics.lean`.  See `docs/architecture-plan.md` §6.2–6.3.
+composition and coherent control (`mux`, control **last**).  There is **no adjoint
+constructor**: every circuit is a forward program of named gates, routing and controlled
+sub-circuits.  Its matrix semantics is `QifProof/Circuit/Semantics.lean`.  See
+`docs/architecture-plan.md` §3.
 -/
 
 namespace Qif
@@ -26,8 +28,6 @@ inductive Circuit : Ports → Ports → Type where
   | par : Circuit xs ys → Circuit us vs → Circuit (xs ++ us) (ys ++ vs)
   /-- Coherent control `arm₀ ⊗ |0⟩⟨0| + arm₁ ⊗ |1⟩⟨1|`, the control qubit **last**. -/
   | mux : Circuit xs ys → Circuit xs ys → Circuit (xs ++ [2]) (ys ++ [2])
-  /-- The adjoint (inverse) circuit. -/
-  | adjoint : Circuit xs ys → Circuit ys xs
 
 namespace Circuit
 
@@ -69,14 +69,12 @@ def muxGate (arm0 arm1 : Gate) (h : arm1.ports = arm0.ports := by decide) :
 def size : Circuit xs ys → Nat
   | id _ | gate _ | bswap _ _ | regroup _ _ _ => 1
   | comp c₁ c₂ | par c₁ c₂ | mux c₁ c₂ => c₁.size + c₂.size + 1
-  | adjoint c => c.size + 1
 
 /-- Number of primitive gate occurrences (routing excluded). -/
 def gateCount : Circuit xs ys → Nat
   | gate _ => 1
   | id _ | bswap _ _ | regroup _ _ _ => 0
   | comp c₁ c₂ | par c₁ c₂ | mux c₁ c₂ => c₁.gateCount + c₂.gateCount
-  | adjoint c => c.gateCount
 
 /-- Every circuit preserves the total dimension. -/
 theorem prod_eq : (c : Circuit xs ys) → xs.prod = ys.prod
@@ -87,7 +85,6 @@ theorem prod_eq : (c : Circuit xs ys) → xs.prod = ys.prod
   | comp c₁ c₂ => (prod_eq c₁).trans (prod_eq c₂)
   | par c₁ c₂ => by simp [prod_eq c₁, prod_eq c₂]
   | mux c₁ _ => by simp [prod_eq c₁]
-  | adjoint c => (prod_eq c).symm
 
 end Circuit
 

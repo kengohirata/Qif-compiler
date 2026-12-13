@@ -16,16 +16,16 @@ namespace Qif
 open Basis (split append)
 
 section
-variable {K : Type} [Scalar K] [CliffordT K]
+variable {K : Type} [Scalar K] [GateInterp K]
 
-omit [CliffordT K] in
+omit [GateInterp K] in
 theorem K_mul_right_comm (a b c : K) : a * b * c = a * c * b := by grind
-omit [CliffordT K] in
+omit [GateInterp K] in
 theorem K_mul_assoc (a b c : K) : a * b * c = a * (b * c) := by grind
-omit [CliffordT K] in
+omit [GateInterp K] in
 theorem K_mul_comm (a b : K) : a * b = b * a := by grind
 
-omit [CliffordT K] in
+omit [GateInterp K] in
 /-- A tensor-type (or seq-type) assignment sum splits into its two components. -/
 theorem asum_tensor (A B : Ty) (f : Asn (.tensor A B) → K) :
     asum (.tensor A B) f = asum A (fun x => asum B (fun y => f (append x.1 y.1, append x.2 y.2))) := by
@@ -38,7 +38,7 @@ theorem asum_tensor (A B : Ty) (f : Asn (.tensor A B) → K) :
   apply bsum_congr; intro n₁
   exact bsum_comm _ _ _
 
-omit [CliffordT K] in
+omit [GateInterp K] in
 theorem asum_seq (A B : Ty) (f : Asn (.seq A B) → K) :
     asum (.seq A B) f = asum A (fun x => asum B (fun y => f (append x.1 y.1, append x.2 y.2))) :=
   asum_tensor A B f

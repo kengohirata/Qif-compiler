@@ -5,10 +5,11 @@ import Qif.Circuit
 /-!
 # Matrix semantics of the circuit IR
 
-`Circuit.denote : Circuit xs ys → Mat K xs ys` is compositional.  Headline theorems:
+`Circuit.denote : Circuit xs ys → Mat K xs ys` is compositional, for an arbitrary
+interpretation `GateInterp K` of the gate names.  Headline theorems:
 
-* `Circuit.denote_unitary` (T1): every IR circuit denotes a unitary.
-* `Circuit.denote_adjoint` (T2): `adjoint` denotes the conjugate transpose.
+* `Circuit.denote_unitary`: under a unitary interpretation every IR circuit denotes a unitary
+  (no circuit is ever inverted: the IR has no adjoint constructor).
 * `Circuit.denote_ctrl`: the derived controlled circuit is `|0⟩⟨0| ⊗ A + |1⟩⟨1| ⊗ B`.
 
 See `docs/architecture-plan.md` §6.2.
@@ -53,25 +54,25 @@ theorem bswap_mux (A B : Mat K xs ys) :
 end Mat
 
 section
-variable {K : Type} [Scalar K] [CliffordT K]
+variable {K : Type} [Scalar K] [GateInterp K]
 
 namespace Circuit
 
 /-- The matrix denoted by a circuit. -/
 def denote : {xs ys : Ports} → Circuit xs ys → Mat K xs ys
   | _, _, .id xs => Mat.id xs
-  | _, _, .gate g => g.mat
+  | _, _, .gate g => GateInterp.gmat g
   | _, _, .bswap xs ys => Mat.bswapMat xs ys
   | _, _, .regroup xs ys h => Mat.regroupMat xs ys h
   | _, _, .comp c₁ c₂ => denote c₂ ⬝ denote c₁
   | _, _, .par c₁ c₂ => denote c₁ ⊗ₖ denote c₂
   | _, _, .mux c₀ c₁ => Mat.mux (denote c₀) (denote c₁)
-  | _, _, .adjoint c => (denote c)†
 
 variable {xs ys zs us vs : Ports}
 
 @[simp] theorem denote_id : (Circuit.id xs).denote = (Mat.id xs : Mat K xs xs) := rfl
-@[simp] theorem denote_gate (g : Gate) : (gate g).denote = (g.mat : Mat K _ _) := rfl
+@[simp] theorem denote_gate (g : Gate) : (gate g).denote = (GateInterp.gmat g : Mat K _ _) :=
+  rfl
 @[simp] theorem denote_bswap :
     (bswap xs ys).denote = (Mat.bswapMat xs ys : Mat K _ _) := rfl
 @[simp] theorem denote_comp (c₁ : Circuit xs ys) (c₂ : Circuit ys zs) :
@@ -81,10 +82,6 @@ variable {xs ys zs us vs : Ports}
 @[simp] theorem denote_mux (c₀ c₁ : Circuit xs ys) :
     (mux c₀ c₁).denote = (Mat.mux c₀.denote c₁.denote : Mat K _ _) := rfl
 
-/-- **T2.** The adjoint circuit denotes the conjugate transpose. -/
-@[simp] theorem denote_adjoint (c : Circuit xs ys) :
-    (adjoint c).denote = (c.denote : Mat K xs ys)† := rfl
-
 @[simp] theorem denote_onTail (w : Nat) (c : Circuit xs ys) :
     (onTail w c).denote = (Mat.id [w] ⊗ₖ c.denote : Mat K ([w] ++ xs) ([w] ++ ys)) := rfl
 
@@ -92,21 +89,17 @@ theorem denote_castPorts {xs' ys' : Ports} (h₁ : xs = xs') (h₂ : ys = ys') (
     (castPorts h₁ h₂ c).denote = Mat.castPorts h₁ h₂ (c.denote : Mat K xs ys) := by
   subst h₁; subst h₂; rfl
 
-/-- **T1.** Every circuit of the IR denotes a unitary matrix. -/
-theorem denote_unitary : {xs ys : Ports} → (c : Circuit xs ys) → (c.denote : Mat K xs ys).Unitary
+/-- **T1.** Under an interpretation by unitaries (e.g. the standard Clifford+T one,
+`Gate.unitary`), every circuit of the IR denotes a unitary matrix. -/
+theorem denote_unitary (hg : ∀ g : Gate, (GateInterp.gmat g : Mat K g.ports g.ports).Unitary) :
+    {xs ys : Ports} → (c : Circuit xs ys) → (c.denote : Mat K xs ys).Unitary
   | _, _, .id _ => Mat.Unitary.id
-  | _, _, .gate g => Gate.unitary g
+  | _, _, .gate g => hg g
   | _, _, .bswap xs ys => Mat.Unitary.bswapMat xs ys
   | _, _, .regroup xs ys h => Mat.Unitary.regroupMat xs ys h
-  | _, _, .comp c₁ c₂ => (denote_unitary c₂).mul (denote_unitary c₁)
-  | _, _, .par c₁ c₂ => (denote_unitary c₁).kron (denote_unitary c₂)
-  | _, _, .mux c₀ c₁ => (denote_unitary c₀).mux (denote_unitary c₁)
-  | _, _, .adjoint c => (denote_unitary c).adj
-
-/-- Consequently every circuit is invertible by its adjoint circuit. -/
-theorem denote_adjoint_comp (c : Circuit xs ys) :
-    (c ⨾ adjoint c).denote = (Mat.id xs : Mat K xs xs) :=
-  (denote_unitary c).1
+  | _, _, .comp c₁ c₂ => (denote_unitary hg c₂).mul (denote_unitary hg c₁)
+  | _, _, .par c₁ c₂ => (denote_unitary hg c₁).kron (denote_unitary hg c₂)
+  | _, _, .mux c₀ c₁ => (denote_unitary hg c₀).mux (denote_unitary hg c₁)
 
 /-- The derived controlled circuit (control first) is `|0⟩⟨0| ⊗ A₀ + |1⟩⟨1| ⊗ A₁`,
 where `A_b` is `c` on the active branch and the identity on the other. -/

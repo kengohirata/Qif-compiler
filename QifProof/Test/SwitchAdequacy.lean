@@ -1,39 +1,69 @@
-import QifProof.Compile.Adequacy
-import Qif.Examples.Switch
+import QifProof.Machine.Root
+import QifProof.Test.Lower
 
 /-!
 # SWITCH: unconditional end-to-end adequacy
 
 The SWITCH program is the QC-QC / LICS quantum switch of two higher-order channels
-(`Qif/Examples/Switch.lean`).  After `dilate → simplify`, every cut formula of its body is
-first-order.  The kernel checks this with `decide +kernel`, through the decision procedure
-`firstOrderCutsB`.  T14 then applies without hypotheses:
+(`Qif/Examples/Switch.lean`).  The general theorem `pipeline_lower_adequate` applies to **both**
+pipelines without any hypothesis on the shape of the cuts (higher-order cuts are normalised by
+the machine): the kernel only checks that compilation succeeds.
 
-`⟦switchC⟧_CPM = Tr_ζ[V (ρ ⊗ |1…1⟩⟨1…1|_α) V†]`, with `V = compile (simplify (dilate switchC))`.
+`⟦switchC⟧_CPM = Σ_σ w(σ) · ⟨o|F|i, σ, 0⟩ · ⟨o'|F|i', σ, 0⟩*`, with `F` the flat circuit of
+`dilate → (simplify) → compile → lower` (8 qubits, 18 gates), `σ` ranging over the environment
+assignments (inputs `α` weighted by `|1⟩`, sinks `ζ` traced) and the preparation qubits at `|0⟩`.
 
-The theorem holds over every scalar field `K`.
+The theorem holds over every scalar type with the standard Clifford+T interpretation.
 -/
 
 namespace Qif.Examples.SwitchAdequacy
 
-open Qif
+open Qif Basis
 
-/-- After simplification, every cut of the dilated SWITCH is first-order (kernel-checked). -/
-theorem switchSimp_firstOrder : firstOrderCuts (simplify 4096 (dilate switchC).body) rfl :=
-  firstOrderCuts_of_B _ rfl (by decide +kernel)
+/-- The CPM semantics of `switchC` read off a flat circuit `f` (for the artifact `art`). -/
+def flatReading {K : Type} [Scalar K] [CliffordT K] (art : Artifact [Q, Q] (.tensor Q Q))
+    (f : FlatCircuit) (ρ ρ' : CAsn ([Q, Q].map Ty.eraseBit))
+    (β β' : Asn (Ty.tensor Q Q).eraseBit) : K :=
+  let Γ' := [Q, Q].map Ty.eraseBit ++ env art.nIn art.nOut
+  let a' := (Ty.tensor Q Q).eraseBit
+  csum (env art.nIn art.nOut) (fun σ => cwt _ σ *
+    ((f.denote : Mat K _ _)
+        (FlatCircuit.place f.nQubits f.outputs
+          (append (CAsn.outB _ (Split.cjoin _ _ ρ σ)) β.1 : Basis (outputs Γ' a')))
+        (FlatCircuit.place f.nQubits f.inputs
+          (append (append (CAsn.inB _ (Split.cjoin _ _ ρ σ)) β.2 : Basis (inputs Γ' a'))
+            (zeroIn art.compiled.z) : Basis (inputs Γ' a' ++ qs art.compiled.z))) *
+      star ((f.denote : Mat K _ _)
+        (FlatCircuit.place f.nQubits f.outputs
+          (append (CAsn.outB _ (Split.cjoin _ _ ρ' σ)) β'.1 : Basis (outputs Γ' a')))
+        (FlatCircuit.place f.nQubits f.inputs
+          (append (append (CAsn.inB _ (Split.cjoin _ _ ρ' σ)) β'.2 : Basis (inputs Γ' a'))
+            (zeroIn art.compiled.z) : Basis (inputs Γ' a' ++ qs art.compiled.z))))))
 
-/-- **SWITCH adequacy** (unconditional): the CPM semantics of SWITCH is the traced, clean-work
-reading of the circuit `switchSimp.compiled` produced by the pipeline. -/
-theorem switch_adequacy {K : Type} [Scalar K] [CliffordT K]
-    (w : Fin (compile (simplify 4096 (dilate switchC).body)).s)
-    (z : Fin (compile (simplify 4096 (dilate switchC).body)).r) (hw : w.val = 0) (hz : z.val = 0)
-    (ρ ρ' : CAsn ([Q, Q].map Ty.eraseBit)) (β β' : Asn (Ty.tensor Q Q).eraseBit) :
-    (cpm switchC ρ ρ' β β' : K) =
-      tracedCircuit (compile (simplify 4096 (dilate switchC).body)) w z ρ ρ' β β' :=
-  adequacy_simplify_firstOrder 4096 switchC switchSimp_firstOrder w z hw hz ρ ρ' β β'
+/-- **SWITCH adequacy** (`dilate → simplify → compile → lower`, unconditional). -/
+theorem switchSimp_adequacy :
+    ∃ art, switchSimp = .ok art ∧ ∃ f, lower art.compiled.circ = .ok f ∧ f.nQubits = 8 ∧
+      f.gateCount = 18 ∧ ∀ (K : Type) [Scalar K] [CliffordT K] ρ ρ' β β',
+        (cpm switchC ρ ρ' β β' : K) = flatReading art f ρ ρ' β β' := by
+  obtain ⟨art, he, f, hf, h1, h2, -, -⟩ :=
+    LowerTest.exists_of_lowersWith LowerTest.switchSimp_lowersWith
+  refine ⟨art, he, f, hf, h1, h2, fun K _ _ ρ ρ' β β' => ?_⟩
+  obtain ⟨f', hf', hsem⟩ := pipeline_lower_adequate (K := K) (opts := { simplify := true }) he
+  rw [hf] at hf'
+  cases hf'
+  exact hsem ρ ρ' β β'
 
-/-- The circuit in `switch_adequacy` is the one the pipeline produces. -/
-theorem switchSimp_compiled :
-    switchSimp.compiled = compile (simplify 4096 (dilate switchC).body) := rfl
+/-- **SWITCH adequacy** (`dilate → compile → lower`, unconditional, no simplification). -/
+theorem switchRaw_adequacy :
+    ∃ art, switchRaw = .ok art ∧ ∃ f, lower art.compiled.circ = .ok f ∧ f.nQubits = 8 ∧
+      f.gateCount = 18 ∧ ∀ (K : Type) [Scalar K] [CliffordT K] ρ ρ' β β',
+        (cpm switchC ρ ρ' β β' : K) = flatReading art f ρ ρ' β β' := by
+  obtain ⟨art, he, f, hf, h1, h2, -, -⟩ :=
+    LowerTest.exists_of_lowersWith LowerTest.switchRaw_lowersWith
+  refine ⟨art, he, f, hf, h1, h2, fun K _ _ ρ ρ' β β' => ?_⟩
+  obtain ⟨f', hf', hsem⟩ := pipeline_lower_adequate (K := K) (opts := { simplify := false }) he
+  rw [hf] at hf'
+  cases hf'
+  exact hsem ρ ρ' β β'
 
 end Qif.Examples.SwitchAdequacy

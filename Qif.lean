@@ -1,8 +1,12 @@
 import Qif.Algebra.QOmega
-import Qif.Compile
 import Qif.Dilate
 import Qif.Simplify
 import Qif.Sim
+import Qif.Machine.Circ
+import Qif.Machine.Prep
+import Qif.Machine.Data
+import Qif.Machine.Rules
+import Qif.Machine.Stack
 import Qif.Compiler
 import Qif.Circuit.Lower
 import Qif.Qasm
@@ -10,7 +14,6 @@ import Qif.Viz
 import Qif.Simulate
 import Qif.ParamNames
 import Qif.Frontend
-import Qif.Machine
 import Qif.Channel
 import Qif.Examples.Switch
 import Qif.Examples.Regression

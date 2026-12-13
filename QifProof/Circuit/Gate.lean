@@ -4,8 +4,9 @@ import Qif.Circuit.Basic
 /-!
 # Gate matrices
 
-The matrices of the primitive gates, over any `Scalar K` with an eighth root of unity.
-This file is part of the trusted base: it states what the gate names mean.
+The standard matrices of the primitive gates, over any `Scalar K` with an eighth root of unity,
+and the class `GateInterp` of arbitrary interpretations of the gate names.  This file is part of
+the trusted base: it states what the gate names mean.
 See `docs/architecture-plan.md` §6.1.
 -/
 
@@ -84,29 +85,12 @@ def cxPerm : Basis [2, 2] → Basis [2, 2] := fun (a, (b, u)) => (a, (b + a, u))
 def swapPerm : Basis [2, 2] → Basis [2, 2] := fun (a, (b, u)) => (b, (a, u))
 /-- `CCX`: `|a, b, c⟩ ↦ |a, b, c ⊕ ab⟩`. -/
 def ccxPerm : Basis [2, 2, 2] → Basis [2, 2, 2] := fun (a, (b, (c, u))) => (a, (b, (c + a * b, u)))
-/-- Qudit shift `|i⟩ ↦ |i + k mod d⟩`. -/
-def shiftPerm {d : Nat} (k : Fin d) : Basis [d] → Basis [d] := fun (i, u) => (i + k, u)
-
 theorem cxPerm_invol : ∀ b, cxPerm (cxPerm b) = b := by
   rintro ⟨a, b, ⟨⟩⟩; revert a b; decide
 theorem swapPerm_invol : ∀ b, swapPerm (swapPerm b) = b := by
   rintro ⟨a, b, ⟨⟩⟩; revert a b; decide
 theorem ccxPerm_invol : ∀ b, ccxPerm (ccxPerm b) = b := by
   rintro ⟨a, b, c, ⟨⟩⟩; revert a b c; decide
-
-theorem shiftPerm_neg {d : Nat} (k : Fin d) (b : Basis [d]) :
-    shiftPerm (-k) (shiftPerm k b) = b := by
-  obtain ⟨i, ⟨⟩⟩ := b
-  have : NeZero d := ⟨by have := k.pos; omega⟩
-  simp only [shiftPerm, Prod.mk.injEq, and_true]
-  grind
-
-theorem shiftPerm_neg' {d : Nat} (k : Fin d) (b : Basis [d]) :
-    shiftPerm k (shiftPerm (-k) b) = b := by
-  obtain ⟨i, ⟨⟩⟩ := b
-  have : NeZero d := ⟨by have := k.pos; omega⟩
-  simp only [shiftPerm, Prod.mk.injEq, and_true]
-  grind
 
 /-- `CZ` phase. -/
 def czPhase {K : Type} [Lean.Grind.CommRing K] : Basis [2, 2] → K :=
@@ -131,7 +115,6 @@ def Gate.mat : (g : Gate) → Mat K g.ports g.ports
   | .cz => Mat.diag czPhase
   | .swap => Mat.ofFun swapPerm
   | .ccx => Mat.ofFun ccxPerm
-  | .xd _ k => Mat.ofFun (shiftPerm k)
 
 theorem star_ω_mul_ω' : star (ω : K) * ω = 1 := star_ω_mul_ω
 theorem ω_mul_star_ω' : (ω : K) * star ω = 1 := ω_mul_star_ω
@@ -177,45 +160,24 @@ theorem Gate.unitary (g : Gate) : (g.mat (K := K)).Unitary := by
     split <;> simp
   | swap => exact Mat.Unitary.ofFun swapPerm swapPerm swapPerm_invol swapPerm_invol
   | ccx => exact Mat.Unitary.ofFun ccxPerm ccxPerm ccxPerm_invol ccxPerm_invol
-  | xd d k =>
-    exact Mat.Unitary.ofFun (shiftPerm k) (shiftPerm (-k)) (shiftPerm_neg k) (shiftPerm_neg' k)
-
-/-- The symbolic inverse `Gate.adj` denotes the conjugate transpose. -/
-theorem Gate.mat_adj (g : Gate) :
-    Mat.castPorts (Gate.ports_adj g) (Gate.ports_adj g) (g.adj.mat (K := K)) = (g.mat)† := by
-  cases g with
-  | x => show Mat.m2 _ _ _ _ = (Mat.m2 _ _ _ _)†; rw [Mat.adj_m2]; simp
-  | y => show Mat.m2 _ _ _ _ = (Mat.m2 _ _ _ _)†; rw [Mat.adj_m2]; simp
-  | z => show Mat.m2 _ _ _ _ = (Mat.m2 _ _ _ _)†; rw [Mat.adj_m2]; simp
-  | h => show Mat.m2 _ _ _ _ = (Mat.m2 _ _ _ _)†; rw [Mat.adj_m2]; simp
-  | s => show Mat.m2 _ _ _ _ = (Mat.m2 _ _ _ _)†; rw [Mat.adj_m2]; simp
-  | sdg => show Mat.m2 _ _ _ _ = (Mat.m2 _ _ _ _)†; rw [Mat.adj_m2]; simp
-  | t => show Mat.m2 _ _ _ _ = (Mat.m2 _ _ _ _)†; rw [Mat.adj_m2]; simp
-  | tdg => show Mat.m2 _ _ _ _ = (Mat.m2 _ _ _ _)†; rw [Mat.adj_m2]; simp
-  | cx =>
-    show Mat.ofFun cxPerm = (Mat.ofFun cxPerm)†
-    rw [Mat.adj_ofFun cxPerm cxPerm (fun a b => ⟨fun e => by rw [← e, cxPerm_invol],
-      fun e => by rw [e, cxPerm_invol]⟩)]
-  | cz =>
-    show Mat.diag czPhase = (Mat.diag czPhase)†
-    rw [Mat.adj_diag]
-    apply Mat.diag_congr
-    rintro ⟨a, b, u⟩
-    simp only [czPhase]
-    split <;> simp
-  | swap =>
-    show Mat.ofFun swapPerm = (Mat.ofFun swapPerm)†
-    rw [Mat.adj_ofFun swapPerm swapPerm (fun a b => ⟨fun e => by rw [← e, swapPerm_invol],
-      fun e => by rw [e, swapPerm_invol]⟩)]
-  | ccx =>
-    show Mat.ofFun ccxPerm = (Mat.ofFun ccxPerm)†
-    rw [Mat.adj_ofFun ccxPerm ccxPerm (fun a b => ⟨fun e => by rw [← e, ccxPerm_invol],
-      fun e => by rw [e, ccxPerm_invol]⟩)]
-  | xd d k =>
-    show Mat.ofFun (shiftPerm (-k)) = (Mat.ofFun (shiftPerm k))†
-    rw [Mat.adj_ofFun (shiftPerm k) (shiftPerm (-k)) (fun a b => ⟨fun e => by rw [← e,
-      shiftPerm_neg], fun e => by rw [e, shiftPerm_neg']⟩)]
 
 end
+
+/-! ### Interpretations of the gate names
+
+The compiler treats gates as uninterpreted names.  A `GateInterp K` assigns an arbitrary matrix
+to every name; all compiler-correctness theorems are stated for an arbitrary interpretation
+(so no theorem depends on a gate being unitary, self-inverse or having a known inverse).  The
+standard Clifford+T matrices `Gate.mat` are the instance `GateInterp.std`. -/
+
+/-- An interpretation of the gate names by matrices on their wires. -/
+class GateInterp (K : Type) where
+  gmat : (g : Gate) → Mat K g.ports g.ports
+
+/-- The standard interpretation: the Clifford+T matrices. -/
+instance GateInterp.std {K : Type} [Scalar K] [CliffordT K] : GateInterp K := ⟨Gate.mat⟩
+
+@[simp] theorem GateInterp.gmat_std {K : Type} [Scalar K] [CliffordT K] (g : Gate) :
+    (GateInterp.gmat g : Mat K g.ports g.ports) = g.mat := rfl
 
 end Qif

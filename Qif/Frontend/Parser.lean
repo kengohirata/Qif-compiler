@@ -13,7 +13,7 @@ program ::= ('#dialect' ('lics' | 'new' | 'qcqc'))? def*
 def     ::= 'def' IDENT (':' type)? '=' term
 type    ::= tprod (('⊸' | '-o') type)?
 tprod   ::= tatom (('⊗' | '*' | '◁' | '<|') tprod)?          -- right-associative
-tatom   ::= 'Q' | 'Bool' | 'I' | 'qudit' NAT | NAT | '(' type ')'
+tatom   ::= 'Q' | 'Bool' | 'I' | 'qreg' NAT | '(' type ')'          -- qreg k: k qubits
 term    ::= term1 ('|>' postop)*                              -- '|>' has the lowest precedence
 term1   ::= ('λ' | '\' | 'fun') patatom+ ('.' | '=>') term1
           | 'let' letpat '=' term 'in' term1
@@ -107,7 +107,7 @@ def parseTProd : Nat → List PTok → Except FrontendError (STy × List PTok)
       pure (.seq a b, ts)
     | _ => pure (a, ts)
 
-/-- `tatom ::= 'Q' | 'Bool' | 'I' | 'qudit' NAT | NAT | '(' type ')'` -/
+/-- `tatom ::= 'Q' | 'Bool' | 'I' | 'qreg' NAT | '(' type ')'` -/
 def parseTAtom : Nat → List PTok → Except FrontendError (STy × List PTok)
   | 0, ts => fuelErr ts
   | f + 1, ts =>
@@ -115,15 +115,14 @@ def parseTAtom : Nat → List PTok → Except FrontendError (STy × List PTok)
     | .ident [81] => .ok (.q, advance ts)                          -- Q
     | .ident [66, 111, 111, 108] => .ok (.bool, advance ts)        -- Bool
     | .ident [73] => .ok (.unit, advance ts)                       -- I
-    | .ident [113, 117, 100, 105, 116] => do                       -- qudit
+    | .ident [113, 114, 101, 103] => do                            -- qreg
       let (n, ts) ← expectNat (advance ts)
-      pure (.qudit n, ts)
-    | .nat n => .ok (.qudit n, advance ts)
+      pure (.qreg n, ts)
     | .sym .lparen => do
       let (a, ts) ← parseType f (advance ts)
       let ts ← expectSym .rparen ts
       pure (a, ts)
-    | _ => perr ts "a type (Q, Bool, I, qudit n, n or a parenthesised type)"
+    | _ => perr ts "a type (Q, Bool, I, qreg k or a parenthesised type)"
 
 end
 

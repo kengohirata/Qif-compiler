@@ -10,8 +10,10 @@ qifc [--dialect new|qcqc|lics] [--no-simplify] [--budget N]
 ```
 
 The pipeline is the verified one: parse/typecheck/elaborate (`Qif.Frontend.elabProgram`),
-`dilate`, optionally `simplify`, `compile` (`Qif.Program.compile`), then the flat qubit lowering
-(`Qif.lower`, correct by `Qif.lower_denote_eq`).  The printers are trusted code in the library:
+`dilate`, optionally `simplify`, the dagger-free machine compiler (`Qif.Program.compile`:
+preparation pass, normalisation on the deterministic stack machine, read-back to a forward
+instruction list), then the flat qubit lowering (`Qif.lower`, correct by `Qif.lower_denote_eq`).
+The printers are trusted code in the library:
 
 * `ir`: the elaborated program and the compiled Q-mode body;
 * `flat`: the flat circuit as an assembly-like listing with the role of every qubit
@@ -19,13 +21,15 @@ The pipeline is the verified one: parse/typecheck/elaborate (`Qif.Frontend.elabP
 * `qasm3` (default) / `qasm2`: OpenQASM (`Qif.Qasm.emitQasm3`, `Qif.Qasm.emitQasm2`);
 * `viz` / `svg`: a Unicode text diagram / a standalone SVG picture (`Qif.Viz`);
 * `stats`: size statistics;
-* `sim`: exact simulation over `ℚ(ζ₈)`: without `--input`, cleanliness of the work register and
-  the Choi matrix; with `--input SPEC`, the output state, outcome probabilities and per-qubit
-  marginals on a concrete input (`Qif.Simulate`).
+* `sim`: exact simulation over `ℚ(ζ₈)`: without `--input`, the Choi matrix; with `--input SPEC`,
+  the output state, outcome probabilities and per-qubit marginals on a concrete input
+  (`Qif.Simulate`).
 
 Wire roles: `prog` (program inputs/outputs), `alpha` (environment inputs, prepared in `|1⟩`),
-`zeta` (environment sinks, traced out), `work` (clean ancillas, `|0⟩` in and out).  The labels of
-the parameters of `main` come from the source (`Qif.Frontend.mainParamLabels`).
+`zeta` (environment sinks, traced out), `zero` (preparation qubits `z0, z1, …` of the register
+injections, prepared in `|0⟩` and consumed by the circuit).  There is no work register and no
+closure ancilla.  The labels of the parameters of `main` come from the source
+(`Qif.Frontend.mainParamLabels`).
 -/
 
 open Qif
@@ -99,20 +103,21 @@ def usage : String :=
   "      viz     Unicode circuit diagram (one row per qubit, one column per gate)\n" ++
   "      svg     standalone SVG circuit diagram (save it with --out FILE.svg)\n" ++
   "      stats   size statistics\n" ++
-  "      sim     exact simulation over Q(zeta8): without --input, cleanliness of the work\n" ++
-  "              register and the Choi matrix; with --input, the output state on that input\n" ++
+  "      sim     exact simulation over Q(zeta8): without --input, the Choi matrix; with\n" ++
+  "              --input, the output state on that input\n" ++
   "  --input SPEC    (sim) program input state: one character per program-input qubit, in\n" ++
   "                  the order of the prog input wires (big-endian): 0 -> |0>, 1 -> |1>,\n" ++
   "                  + -> |+>, - -> |->; or #k for basis state k of the whole program-input\n" ++
-  "                  register (e.g. for qudit inputs).  Environment inputs alpha are |1>, the\n" ++
-  "                  work register |0>, environment sinks zeta are traced out.\n" ++
+  "                  register.  Environment inputs alpha are |1>, preparation qubits z are\n" ++
+  "                  |0>, environment sinks zeta are traced out.\n" ++
   "  --width N       (viz) maximum line width in characters (default 100); long circuits are\n" ++
   "                  wrapped into panels\n" ++
   "  --out FILE      write the output to FILE instead of standard output\n" ++
   "  --example NAME  compile a built-in example instead of a file (available: switch)\n" ++
   "  --help          show this message\n" ++
   "Wire roles: prog = program input/output, alpha = environment input prepared in |1>,\n" ++
-  "zeta = environment sink (traced out, never measured), work = clean ancilla (|0> in and out)."
+  "zeta = environment sink (traced out, never measured), zero = preparation qubit (|0> in,\n" ++
+  "consumed by the circuit)."
 
 /-- Options that take an argument. -/
 def argOptions : List String :=
@@ -177,7 +182,7 @@ def render (o : Opts) (src : Source) (text : String) : Except String String := d
     | .ok p => pure p
     | .error e => throw e
   let names := Frontend.mainParamLabels text prog.ty
-  let art := prog.compile { simplify := o.simplify, budget := o.budget }
+  let art ← prog.compile { simplify := o.simplify, budget := o.budget }
   let pipeline := if o.simplify then "dilate → simplify → compile → lower"
     else "dilate → compile → lower"
   let title := [s!"source: {src.describe}", s!"program type: {Frontend.renderTy prog.ty}",
@@ -191,10 +196,10 @@ def render (o : Opts) (src : Source) (text : String) : Except String String := d
   | .ir =>
     pure ("-- elaborated program\n" ++ Frontend.programToString prog ++ "\n" ++
       s!"-- Q-mode body ({if o.simplify then "dilate → simplify" else "dilate"}), \
-        {art.body.closures} closure(s)\n" ++
+        {art.body.negCuts} negative cut port(s)\n" ++
       Frontend.termToString art.body ++ "\n" ++
-      s!"-- compiled circuit: {art.compiled.circ.records} records, \
-        work {art.compiled.r} → {art.compiled.s}\n")
+      s!"-- compiled instruction list: {art.compiled.size} node(s), \
+        {art.compiled.circ.records} record(s), {art.compiled.z} preparation qubit(s)\n")
   | .flat =>
     let f ← lowered
     pure (Qasm.emitFlat f (Qasm.annot art f names) title)
@@ -222,9 +227,11 @@ def render (o : Opts) (src : Source) (text : String) : Except String String := d
     pure (s!"type        : {Frontend.renderTy prog.ty}\n\
       parameters  : {paramList}\n\
       pipeline    : {if o.simplify then "dilate → simplify → compile" else "dilate → compile"}\n\
-      closures    : {art.body.closures}\n\
+      neg. cuts   : {art.body.negCuts} (negative ports of cut formulas)\n\
+      machine     : {(normalize art.body).steps defaultFuel} step(s)\n\
+      IR nodes    : {art.compiled.size}\n\
       IR records  : {art.compiled.circ.records}\n\
-      work        : {art.compiled.r} → {art.compiled.s}\n\
+      preparation : {art.compiled.z} qubit(s) in |0⟩ (consumed; no work register)\n\
       environment : {art.nIn} α input(s), {art.nOut} ζ sink(s)\n" ++ flat)
   | .sim =>
     match o.input with

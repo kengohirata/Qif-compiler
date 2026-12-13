@@ -1,8 +1,11 @@
 /-!
 # Primitive gates (executable, symbolic)
 
-Gates are symbolic here; their matrices live on the proof side
-(`QifProof/Circuit/Gate.lean`).  See `docs/architecture-plan.md` §6.1.
+Gates are **uninterpreted forward names**.  The compiler only reads a gate's arity: it never
+inspects a matrix and never asks for an inverse or an adjoint (there is no `Gate.adj`).  A
+meaning is supplied separately on the proof side by an arbitrary interpretation
+(`GateInterp`, `QifProof/Circuit/Gate.lean`); the standard Clifford+T matrices are one instance.
+See `docs/architecture-plan.md` §3.
 -/
 
 namespace Qif
@@ -10,15 +13,24 @@ namespace Qif
 /-- A wire list. Each entry is a wire dimension. Basis states are big-endian. -/
 abbrev Ports := List Nat
 
-/-- Primitive gates. `xd d k` is the qudit shift `|i⟩ ↦ |i + k mod d⟩` on one `d`-level wire. -/
+/-- `k` qubit wires. -/
+abbrev qs (k : Nat) : Ports := List.replicate k 2
+
+/-- Primitive gates: named forward qubit gates.  `sdg` and `tdg` are ordinary named basis
+gates of the Clifford+T set (no compiler pass produces them). -/
 inductive Gate where
   | x | y | z | h | s | sdg | t | tdg
   | cx | cz | swap
   | ccx
-  | xd (d : Nat) (k : Fin d)
-  deriving DecidableEq, Repr
+  deriving DecidableEq, Repr, Inhabited
 
 namespace Gate
+
+/-- Number of qubits the gate acts on. -/
+def arity : Gate → Nat
+  | x | y | z | h | s | sdg | t | tdg => 1
+  | cx | cz | swap => 2
+  | ccx => 3
 
 /-- The wires a gate acts on (inputs = outputs). Reducible, so that instance resolution sees
 `Gate.ports .x` as `[2]`. -/
@@ -26,32 +38,18 @@ namespace Gate
   | x | y | z | h | s | sdg | t | tdg => [2]
   | cx | cz | swap => [2, 2]
   | ccx => [2, 2, 2]
-  | xd d _ => [d]
 
-/-- The inverse gate: `S ↔ S†`, `T ↔ T†`, `Xd k ↦ Xd (−k)`; the others are involutions. -/
-def adj : Gate → Gate
-  | s => sdg
-  | sdg => s
-  | t => tdg
-  | tdg => t
-  | xd d k => xd d (-k)
-  | g => g
-
-@[simp] theorem ports_adj (g : Gate) : g.adj.ports = g.ports := by
-  cases g <;> rfl
-
-@[simp] theorem adj_adj (g : Gate) : g.adj.adj = g := by
-  cases g with
-  | xd d k =>
-    have : NeZero d := ⟨by have := k.pos; omega⟩
-    simp only [adj, xd.injEq, heq_eq_eq, true_and]
-    grind
-  | _ => rfl
+theorem ports_eq (g : Gate) : g.ports = qs g.arity := by cases g <;> rfl
 
 /-- Single-qubit gates. -/
 def IsQubit (g : Gate) : Prop := g.ports = [2]
 
 instance (g : Gate) : Decidable g.IsQubit := inferInstanceAs (Decidable (_ = _))
+
+/-- The OpenQASM / printing name. -/
+def name : Gate → String
+  | x => "x" | y => "y" | z => "z" | h => "h" | s => "s" | sdg => "sdg" | t => "t"
+  | tdg => "tdg" | cx => "cx" | cz => "cz" | swap => "swap" | ccx => "ccx"
 
 end Gate
 

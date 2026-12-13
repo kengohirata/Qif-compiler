@@ -4,10 +4,10 @@ import Qif.Sim
 /-!
 # The sparse simulator computes the matrix semantics
 
-`Sim.run c adj L` (`Qif/Sim.lean`) acts on the middle block of every flat index
+`Sim.run c L` (`Qif/Sim.lean`) acts on the middle block of every flat index
 `n = (h · P + m) · L + l` (`m < P`, `l < L`).  We prove, by induction on the circuit, that it
-applies exactly `Circuit.denote c` (or its adjoint when `adj`) to that block, for every outer
-index `h` and inner index `l`:
+applies exactly `Circuit.denote c` (standard gate interpretation) to that block, for every
+outer index `h` and inner index `l`:
 
 * `Sim.run_spec`;
 * `Sim.apply_eq_denote`: `toVec (apply c v) = denote c ⬝ toVec v` (the step-action equivalence);
@@ -242,9 +242,6 @@ theorem gateAct_spec (g : Gate) (m : Nat) (hm : m < g.ports.prod) (a : K) (b : B
       simp at hm; omega
     rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
       simp [ccxPerm, Basis.unflat, Basis.flat, Fin.add_def]
-  | xd d k =>
-    refine perm_spec (shiftPerm k) (fun j => (j + k.val) % d) m hm ?_ a b
-    simp [shiftPerm, Basis.flat, Basis.unflat, Fin.val_add]
   | cz =>
     obtain ⟨i, j, ⟨⟩⟩ := b
     have : m = 0 ∨ m = 1 ∨ m = 2 ∨ m = 3 := by simp at hm; omega
@@ -252,28 +249,6 @@ theorem gateAct_spec (g : Gate) (m : Nat) (hm : m < g.ports.prod) (a : K) (b : B
       rcases fin2_cases j with rfl | rfl <;>
       simp [gateAct, get, Gate.mat, Mat.diag, Mat.monomial, czPhase, Basis.flat, Basis.unflat]
 
-/-- The adjoint gate implements the conjugate transpose (via `Gate.mat_adj`). -/
-theorem gateAct_adj_spec (g : Gate) (m : Nat) (hm : m < g.ports.prod) (a : K)
-    (b : Basis g.ports) :
-    get (gateAct g.adj m a) (Basis.flat b) =
-      star ((g.mat : Mat K _ _) (Basis.unflat g.ports ⟨m, hm⟩) b) * a := by
-  have hadj := congrFun (congrFun (Gate.mat_adj (K := K) g) b) (Basis.unflat g.ports ⟨m, hm⟩)
-  cases g with
-  | x => exact (gateAct_spec Gate.x.adj m hm a b).trans (congrArg (· * a) hadj)
-  | y => exact (gateAct_spec Gate.y.adj m hm a b).trans (congrArg (· * a) hadj)
-  | z => exact (gateAct_spec Gate.z.adj m hm a b).trans (congrArg (· * a) hadj)
-  | h => exact (gateAct_spec Gate.h.adj m hm a b).trans (congrArg (· * a) hadj)
-  | s => exact (gateAct_spec Gate.s.adj m hm a b).trans (congrArg (· * a) hadj)
-  | sdg => exact (gateAct_spec Gate.sdg.adj m hm a b).trans (congrArg (· * a) hadj)
-  | t => exact (gateAct_spec Gate.t.adj m hm a b).trans (congrArg (· * a) hadj)
-  | tdg => exact (gateAct_spec Gate.tdg.adj m hm a b).trans (congrArg (· * a) hadj)
-  | cx => exact (gateAct_spec Gate.cx.adj m hm a b).trans (congrArg (· * a) hadj)
-  | cz => exact (gateAct_spec Gate.cz.adj m hm a b).trans (congrArg (· * a) hadj)
-  | swap => exact (gateAct_spec Gate.swap.adj m hm a b).trans (congrArg (· * a) hadj)
-  | ccx => exact (gateAct_spec Gate.ccx.adj m hm a b).trans (congrArg (· * a) hadj)
-  | xd d k => exact (gateAct_spec (Gate.xd d k).adj m hm a b).trans (congrArg (· * a) hadj)
-
-/-- Images of basis states stay in range. -/
 theorem gateAct_lt (g : Gate) (m : Nat) (hm : m < g.ports.prod) (a : K) :
     ∀ f ∈ gateAct g m a, f.1 < g.ports.prod := by
   intro f hf
@@ -289,15 +264,7 @@ theorem gateAct_lt (g : Gate) (m : Nat) (hm : m < g.ports.prod) (a : K) :
     subst hf; simp at hm ⊢
     have := Nat.mod_lt (m % 2 + m / 4 * (m / 2 % 2)) (show 0 < 2 by decide)
     omega
-  | xd d k =>
-    simp only [gateAct, List.mem_singleton] at hf
-    subst hf; simp
-    exact Nat.mod_lt _ k.pos
 
-theorem gateAct_adj_lt (g : Gate) (m : Nat) (hm : m < g.ports.prod) (a : K) :
-    ∀ f ∈ gateAct g.adj m a, f.1 < g.ports.prod := by
-  have := gateAct_lt g.adj m (by rw [Gate.ports_adj]; exact hm) a
-  rwa [Gate.ports_adj] at this
 
 end
 
@@ -609,68 +576,36 @@ theorem flat_regroup {xs ys : Ports} (h : xs.prod = ys.prod) (x : Basis xs) :
 section
 variable {K : Type} [Scalar K] [CliffordT K] [DecidableEq K]
 
-/-- **The simulator computes the matrix semantics**: `run c false` implements `denote c` and
-`run c true` implements `(denote c)†`, on the middle block at every stride. -/
+/-- **The simulator computes the matrix semantics**: `run c` implements `denote c` on the
+middle block at every stride. -/
 theorem run_spec : ∀ {xs ys : Ports} (c : Circuit xs ys),
-    Implements (fun L v => run c false L v) xs ys (c.denote : Mat K xs ys) ∧
-    Implements (fun L v => run c true L v) ys xs (c.denote : Mat K xs ys)†
+    Implements (fun L v => run c L v) xs ys (c.denote : Mat K xs ys)
   | _, _, .id xs => by
     have hid := impl_relabel (K := K) (fun x : Basis xs => x) (fun x => x)
       (fun _ _ => Iff.rfl) (fun _ => rfl) rfl
     rw [Mat.ofFun_id] at hid
-    refine ⟨hid, ?_⟩
-    rw [Circuit.denote_id, Mat.adj_id]
     exact hid
-  | _, _, .gate g =>
-    ⟨impl_gateAct g g.ports g.mat (gateAct_spec g) (gateAct_lt g),
-     impl_gateAct g.adj g.ports (g.mat)† (gateAct_adj_spec g) (gateAct_adj_lt g)⟩
-  | _, _, .bswap xs ys => by
-    refine ⟨impl_bswap xs ys, ?_⟩
-    rw [Circuit.denote_bswap, Mat.adj_bswapMat]
-    exact impl_bswap ys xs
-  | _, _, .regroup xs ys h => by
-    refine ⟨impl_relabel (Basis.regroup h) (Basis.regroup h.symm) (Basis.regroup_iff h)
-      (flat_regroup h.symm) h, ?_⟩
-    show Implements _ ys xs (Mat.ofFun (Basis.regroup h) : Mat K xs ys)†
-    rw [Mat.adj_ofFun (Basis.regroup h) (Basis.regroup h.symm) (Basis.regroup_iff h)]
-    exact impl_relabel (Basis.regroup h.symm) (Basis.regroup h) (Basis.regroup_iff h.symm)
-      (flat_regroup h) h.symm
+  | _, _, .gate g => impl_gateAct g g.ports g.mat (gateAct_spec g) (gateAct_lt g)
+  | _, _, .bswap xs ys => impl_bswap xs ys
+  | _, _, .regroup xs ys h =>
+    impl_relabel (Basis.regroup h) (Basis.regroup h.symm) (Basis.regroup_iff h)
+      (flat_regroup h.symm) h
   | _, _, .comp c₁ c₂ => by
-    constructor
-    · show Implements (fun L v => run c₂ false L (run c₁ false L v)) _ _ _
-      exact impl_comp (run_spec c₁).1 (run_spec c₂).1
-    · show Implements (fun L v => run c₁ true L (run c₂ true L v)) _ _ _
-      rw [Circuit.denote_comp, Mat.adj_mul]
-      exact impl_comp (run_spec c₂).2 (run_spec c₁).2
+    show Implements (fun L v => run c₂ L (run c₁ L v)) _ _ _
+    exact impl_comp (run_spec c₁) (run_spec c₂)
   | _, _, .par (us := us) (vs := vs) c₁ c₂ => by
-    constructor
-    · show Implements (fun L v => run c₁ false (L * vs.prod) (run c₂ false L v)) _ _ _
-      exact impl_par (run_spec c₁).1 (run_spec c₂).1
-    · show Implements (fun L v => run c₁ true (L * us.prod) (run c₂ true L v)) _ _ _
-      rw [Circuit.denote_par, Mat.adj_kron]
-      exact impl_par (run_spec c₁).2 (run_spec c₂).2
+    show Implements (fun L v => run c₁ (L * vs.prod) (run c₂ L v)) _ _ _
+    exact impl_par (run_spec c₁) (run_spec c₂)
   | _, _, .mux c₀ c₁ => by
-    constructor
-    · show Implements (fun L v => run c₀ false (2 * L) (v.filter fun e => e.1 / L % 2 == 0) ++
-        run c₁ false (2 * L) (v.filter fun e => e.1 / L % 2 != 0)) _ _ _
-      exact impl_mux (run_spec c₀).1 (run_spec c₁).1
-    · show Implements (fun L v => run c₀ true (2 * L) (v.filter fun e => e.1 / L % 2 == 0) ++
-        run c₁ true (2 * L) (v.filter fun e => e.1 / L % 2 != 0)) _ _ _
-      rw [Circuit.denote_mux, Mat.adj_mux]
-      exact impl_mux (run_spec c₀).2 (run_spec c₁).2
-  | _, _, .adjoint c => by
-    constructor
-    · show Implements (fun L v => run c true L v) _ _ _
-      exact (run_spec c).2
-    · show Implements (fun L v => run c false L v) _ _ _
-      rw [Circuit.denote_adjoint, Mat.adj_adj]
-      exact (run_spec c).1
+    show Implements (fun L v => run c₀ (2 * L) (v.filter fun e => e.1 / L % 2 == 0) ++
+      run c₁ (2 * L) (v.filter fun e => e.1 / L % 2 != 0)) _ _ _
+    exact impl_mux (run_spec c₀) (run_spec c₁)
 
 /-- Entrywise form of `apply`, with an arbitrary outer tag `h` (used for batched columns). -/
 theorem apply_get {xs ys : Ports} (c : Circuit xs ys) (v : SVec K) (h : Nat) (y : Basis ys) :
     get (apply c v) (h * ys.prod + Basis.flat y) =
       bsum xs (fun x => (c.denote : Mat K xs ys) y x * get v (h * xs.prod + Basis.flat x)) := by
-  have := (run_spec c).1 1 h 0 v y Nat.one_pos
+  have := run_spec c 1 h 0 v y Nat.one_pos
   simp only [Nat.mul_one, Nat.add_zero] at this
   unfold apply
   rw [get_merge]

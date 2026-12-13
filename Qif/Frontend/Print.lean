@@ -41,7 +41,6 @@ def exchNames {α : Type} {Γ Δ : Ctx} : Exchange Γ Δ → List α → List α
 def gateName : Gate → String
   | .x => "X" | .y => "Y" | .z => "Z" | .h => "H" | .s => "S" | .sdg => "Sdg" | .t => "T"
   | .tdg => "Tdg" | .cx => "CX" | .cz => "CZ" | .swap => "SWAP" | .ccx => "CCX"
-  | .xd d k => s!"Xd[{d}, {k.val}]"
 
 /-- Render a derivation; `k` is the next fresh name index, `ns` the names of `Γ`. -/
 def renderTerm : {m : Mode} → {Γ : Ctx} → {a : Ty} → Nat → List String → Term m Γ a → String
@@ -66,7 +65,7 @@ def renderTerm : {m : Mode} → {Γ : Ctx} → {a : Ty} → Nat → List String 
     let y := s!"x{k + 1}"
     s!"(let ({x} ⊗ {y}) = {renderTerm k r.1 t} in {renderTerm (k + 2) (x :: y :: r.2) u})"
   | _, _, _, _, _, .gate g => gateName g
-  | _, _, _, _, _, .inj n N _ _ => s!"(inj {n} {N})"
+  | _, _, _, _, _, .inj n N _ => s!"(inj {n} {N})"
   | _, _, _, _, _, .cast a b .. => s!"cast[{renderTy a} ≅ {renderTy b}]"
   | _, _, _, k, ns, .seq s t u =>
     let r := splitNames s ns
@@ -111,13 +110,12 @@ def programToString (p : Program) : String :=
 def gateCode : Gate → List Nat
   | .x => [0] | .y => [1] | .z => [2] | .h => [3] | .s => [4] | .sdg => [5] | .t => [6]
   | .tdg => [7] | .cx => [8] | .cz => [9] | .swap => [10] | .ccx => [11]
-  | .xd d k => [12, d, k.val]
 
 /-- Prefix code of a type. -/
 def tyCode : Ty → List Nat
   | .one => [0]
   | .bit => [1]
-  | .qudit d _ => [2, d]
+  | .qreg k => [2, k]
   | .tensor a b => 3 :: (tyCode a ++ tyCode b)
   | .seq a b => 4 :: (tyCode a ++ tyCode b)
   | .arr a b => 5 :: (tyCode a ++ tyCode b)
@@ -152,7 +150,7 @@ def skel : {m : Mode} → {Γ : Ctx} → {a : Ty} → Term m Γ a → List Nat
   | _, _, _, .letUnit s t u => 6 :: (splitCode s ++ skel t ++ skel u)
   | _, _, _, .letPair s t u => 7 :: (splitCode s ++ skel t ++ skel u)
   | _, _, _, .gate g => 8 :: gateCode g
-  | _, _, _, .inj n N _ _ => [9, n, N]
+  | _, _, _, .inj n N _ => [9, n, N]
   | _, _, _, .cast a b .. => 10 :: (tyCode a ++ tyCode b)
   | _, _, _, .seq s t u => 11 :: (splitCode s ++ skel t ++ skel u)
   | _, _, _, .letSeq s s' M N₁ N₂ =>

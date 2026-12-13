@@ -5,18 +5,19 @@ import Qif.Algebra.QOmega
 # Ports of the Python compiler regressions (`python/qif_machine.py`, `regression()`)
 
 Each case is a Q-mode term with an exact expected matrix over `ℚ(ζ₈)`.  `Case.check` compiles the
-term (optionally after `simplify`), simulates the circuit exactly and compares:
+term (optionally after `simplify`) with the machine compiler (`compileQ`), simulates the circuit
+exactly with its preparation qubits in `|0⟩` and compares every column with the target.  There is
+no work register: the preparation qubits of the injections are consumed by the circuit.
 
-* `full = false`: Python `run_clean` — work in `|0⟩` comes back `|0⟩`, and the system block is
-  the target;
-* `full = true`: Python `all_work=True` — the whole circuit is `target ⊗ I_work`.
-
-The random unitaries `F`, `G` of the Python file are replaced by the non-commuting exact gates
+All types are qubit registers (`qreg k`, `Q = qreg 1`).  The qudit cases of the Python file are
+ported to registers: `inj₂₃` becomes `inj 1 2 : Q ⊸ qreg 2` (zero extension), `2 ⊗ 2 ≅ 4`
+becomes `Q ⊗ Q ≅ qreg 2`, and the cast below an arrow (a derived form, not a primitive) becomes a
+first-order regrouping.  The random unitaries `F`, `G` of the Python file are replaced by the non-commuting exact gates
 `F = H`, `G = T`; the random two-qubit gate by `CX`; `iF` by the pair `Y = i·XZ`.  Port
 conventions are those of `Qif.Circuit.Ports` (context first, then the type; `A ⊸ B` has positive
 ports `A⁻ B⁺`), which agree with the Python layout on all cases below except `interchange`, whose
 expected matrix is the port permutation it induces here.  The Python `qcase` (qudit sectors) case
-has no counterpart in the syntax; the generic closure case is the proved `closeFirst_denote`.
+has no counterpart in the syntax.
 -/
 
 namespace Qif.Examples.Regression
@@ -25,10 +26,10 @@ open Term CliffordT
 
 /-- `End(2)`. -/
 abbrev QQ : Ty := .arr Q Q
-/-- A qutrit. -/
-abbrev q3 : Ty := .qudit 3 (by decide)
-/-- A ququart. -/
-abbrev q4 : Ty := .qudit 4 (by decide)
+/-- A two-qubit register. -/
+abbrev R2 : Ty := .qreg 2
+/-- A three-qubit register. -/
+abbrev R3 : Ty := .qreg 3
 
 /-! ## Dense expected matrices `(row, column) ↦ entry` -/
 
@@ -71,15 +72,15 @@ structure Case where
   {a : Ty}
   term : Term .q Γ a
   target : Dense
-  full : Bool := false
 
 /-- Compile (after `simplify` if asked) and compare exactly with the target. -/
 def Case.check (c : Case) (simp : Bool) : Bool :=
-  let v := compile (if simp then simplify (t := c.term) else c.term)
-  if c.full then v.checkFull c.target else v.checkClean c.target
+  match compileQ defaultFuel (if simp then simplify (t := c.term) else c.term) with
+  | .ok v => v.check c.target
+  | .error _ => false
 
-/-- Higher-order closures before / after `simplify`. -/
-def Case.closures (c : Case) : Nat × Nat := (c.term.closures, (simplify (t := c.term)).closures)
+/-- Negative cut ports (`Term.negCuts`) before / after `simplify`. -/
+def Case.negCuts (c : Case) : Nat × Nat := (c.term.negCuts, (simplify (t := c.term)).negCuts)
 
 /-- `F = H`, `G = T`. -/
 def F : Term .q [] QQ := .gate .h
@@ -87,28 +88,28 @@ def G : Term .q [] QQ := .gate .t
 
 /-- `(λf. f x) G`. -/
 def higherBeta : Case :=
-  { name := "higher-order beta", full := true, target := tD
+  { name := "higher-order beta", target := tD
     term := (.app' (.lam (.app' (varQ QQ) (varQ Q))) G : Term .q [Q] Q) }
 
-/-- `inj₂₃ x`. -/
+/-- `inj 1 2 x`: `|i⟩ ↦ |0 i⟩` (one preparation qubit). -/
 def injection : Case :=
-  { name := "injection 2 to 3", target := eyeD
-    term := (.app' (inj' 2 3) (varQ Q) : Term .q [Q] q3) }
+  { name := "injection 1 to 2", target := eyeD
+    term := (.app' (inj' 1 2) (varQ Q) : Term .q [Q] R2) }
 
 /-- `let () = () in cast (x, y)`. -/
 def castUnit : Case :=
   { name := "cast and unit", target := eyeD
     term := (.letUnit (Split.allRight _) .unit
-      (.app' (cast' (.tensor Q Q) q4) (.pair' (varQ Q) (varQ Q))) : Term .q [Q, Q] q4) }
+      (.app' (cast' (.tensor Q Q) R2) (.pair' (varQ Q) (varQ Q))) : Term .q [Q, Q] R2) }
 
-/-- `cast : (2⊗2 ⊸ 3) ⊸ (4 ⊸ 3)`: inputs `[3, 4]`, outputs `[2, 2, 3]`. -/
+/-- `cast : qreg 2 ⊗ Q ⊸ Q ⊗ qreg 2` (a regrouping: the identity on the three qubits). -/
 def castArrow : Case :=
-  { name := "cast below arrow", target := permD fun i => i % 4 * 3 + i / 4
-    term := (cast' (.arr (.tensor Q Q) q3) (.arr q4 q3) : Term .q [] _) }
+  { name := "cast between registers", target := eyeD
+    term := (cast' (.tensor R2 Q) (.tensor Q R2) : Term .q [] _) }
 
 /-- `await (let f ◁ q = mux c (λy. G (F y)) (λy. F (G y)) in (f x ◁ q))`. -/
 def fnSwitch : Case :=
-  { name := "function-valued SWITCH", full := true
+  { name := "function-valued SWITCH"
     target := muxD 2 (mulD 2 tD hD) (mulD 2 hD tD)
     term := (.awaitQ rfl (.letSeq'
       (.mux' (varQ Q) (.lam (.app' G (.app' F (varQ Q)))) (.lam (.app' F (.app' G (varQ Q)))))
@@ -130,7 +131,7 @@ def openSwitch : Case :=
 
 /-- `let (f, g) = (F, G) in await (mux c (g (f x)) (f (g x)))`. -/
 def twoPending : Case :=
-  { name := "SWITCH / two pending ports", full := true
+  { name := "SWITCH / two pending ports"
     target := muxD 2 (mulD 2 tD hD) (mulD 2 hD tD)
     term := (.letPair (Split.allRight _) (.pair' F G)
       (.awaitQ rfl (.mux (.right (.right (.left (.right .nil)))) (varQ Q)
@@ -143,23 +144,23 @@ def relPhase : Case :=
     term := (.mux' (varQ Q) (.app' (.gate .y) (varQ Q) : Term .q [Q] Q)
       (.app' (.gate .x) (.app' (.gate .z) (varQ Q))) : Term .q [Q, Q] (.seq Q Q)) }
 
-/-- `mux c (inj₂₄ x) (inj₃₄ (inj₂₃ x))`. -/
+/-- `mux c (inj 1 3 x) (inj 2 3 (inj 1 2 x))`. -/
 def unequalWork : Case :=
   { name := "unequal branch work", target := muxD 2 eyeD eyeD
-    term := (.mux' (varQ Q) (.app' (inj' 2 4) (varQ Q) : Term .q [Q] q4)
-      (.app' (inj' 3 4) (.app' (inj' 2 3) (varQ Q))) : Term .q [Q, Q] (.seq q4 Q)) }
+    term := (.mux' (varQ Q) (.app' (inj' 1 3) (varQ Q) : Term .q [Q] R3)
+      (.app' (inj' 2 3) (.app' (inj' 1 2) (varQ Q))) : Term .q [Q, Q] (.seq R3 Q)) }
 
-/-- `await (let j ◁ q = mux c inj₂₄ (λx. inj₃₄ (inj₂₃ (G x))) in (j x ◁ q))`. -/
+/-- `await (let j ◁ q = mux c (inj 1 3) (λx. inj 2 3 (inj 1 2 (G x))) in (j x ◁ q))`. -/
 def paddedArms : Case :=
   { name := "higher-order padded arms", target := muxD 2 eyeD (mulD 2 eyeD tD)
     term := (.awaitQ rfl (.letSeq'
-      (.mux' (varQ Q) (inj' 2 4 : Term .q [] (.arr Q q4))
-        (.lam (.app' (inj' 3 4) (.app' (inj' 2 3) (.app' G (varQ Q))))))
-      (.app' (varQ (.arr Q q4)) (varQ Q)) (varQ Q)) : Term .q [Q, Q] (.tensor q4 Q)) }
+      (.mux' (varQ Q) (inj' 1 3 : Term .q [] (.arr Q R3))
+        (.lam (.app' (inj' 2 3) (.app' (inj' 1 2) (.app' G (varQ Q))))))
+      (.app' (varQ (.arr Q R3)) (varQ Q)) (varQ Q)) : Term .q [Q, Q] (.tensor R3 Q)) }
 
 /-- `await (let f ◁ q = expose (λx. let (p, q) = CX (x, y) in (p ◁ q)) in (f x ◁ G q))`. -/
 def exposeMemory : Case :=
-  { name := "expose with memory", full := true, target := mulD 4 (idTensor tD) cxD
+  { name := "expose with memory", target := mulD 4 (idTensor tD) cxD
     term := (.awaitQ rfl (.letSeq (.right (.left .nil)) (.left .nil)
       (.expose rfl (.lam (.letPair (Split.allLeft _) (.app' (.gate .cx) (.pair' (varQ Q) (varQ Q)))
         (.seq' (varQ Q) (varQ Q)))))
@@ -168,30 +169,30 @@ def exposeMemory : Case :=
 /-- `await (assocR (assocL ((a ◁ b) ◁ d)))`. -/
 def assocAwait : Case :=
   { name := "assoc / await", target := eyeD
-    term := (.awaitQ rfl (.assocR (.assocL (.seq' (.seq' (varQ Q) (varQ q3)) (varQ Q)))) :
-      Term .q [Q, q3, Q] (.tensor (.seq Q q3) Q)) }
+    term := (.awaitQ rfl (.assocR (.assocL (.seq' (.seq' (varQ Q) (varQ R2)) (varQ Q)))) :
+      Term .q [Q, R2, Q] (.tensor (.seq Q R2) Q)) }
 
-/-- Input `(a, c, b, d)` (dims `2 2 3 2`) to output `(a, b, c, d)`. -/
+/-- Input `(a, c, b, d)` (dims `2 2 4 2`) to output `(a, b, c, d)`. -/
 def interchRoutes (i : Nat) : Nat :=
-  let a := i / 12; let c := i / 6 % 2; let b := i / 2 % 3; let d := i % 2
-  ((a * 3 + b) * 2 + c) * 2 + d
+  let a := i / 16; let c := i / 8 % 2; let b := i / 2 % 4; let d := i % 2
+  ((a * 4 + b) * 2 + c) * 2 + d
 
 /-- `interch ((a ◁ c), (b ◁ d))`. -/
 def interchange : Case :=
   { name := "interchange", target := permD interchRoutes
-    term := (.interch (.pair' (.seq' (varQ Q) (varQ Q)) (.seq' (varQ q3) (varQ Q))) :
-      Term .q [Q, Q, q3, Q] (.seq (.tensor Q q3) (.tensor Q Q))) }
+    term := (.interch (.pair' (.seq' (varQ Q) (varQ Q)) (.seq' (varQ R2) (varQ Q))) :
+      Term .q [Q, Q, R2, Q] (.seq (.tensor Q R2) (.tensor Q Q))) }
 
 /-- `(λh. h G) (λf. f x)`: arrow polarity flips twice. -/
 def nestedArrow : Case :=
-  { name := "nested arrow", full := true, target := tD
+  { name := "nested arrow", target := tD
     term := (.app' (.lam (.app' (varQ (.arr QQ Q)) G)) (.lam (.app' (varQ QQ) (varQ Q))) :
       Term .q [Q] Q) }
 
-/-- `(λj. j x) inj₂₃`. -/
+/-- `(λj. j x) (inj 1 2)`. -/
 def rectCut : Case :=
   { name := "rectangular function cut", target := eyeD
-    term := (.app' (.lam (.app' (varQ (.arr Q q3)) (varQ Q))) (inj' 2 3) : Term .q [Q] q3) }
+    term := (.app' (.lam (.app' (varQ (.arr Q R2)) (varQ Q))) (inj' 1 2) : Term .q [Q] R2) }
 
 /-- `await (let h ◁ q = mux c X H in (h x ◁ q))` (the smoke example). -/
 def muxApply : Case :=

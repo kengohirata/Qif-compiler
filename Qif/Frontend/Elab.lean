@@ -31,11 +31,11 @@ open Qif
 
 /-! ## Types with metavariables -/
 
-/-- Inference types: `Ty` with metavariables (dimension positivity is checked at the end). -/
+/-- Inference types: `Ty` with metavariables. -/
 inductive ITy where
   | mvar (n : Nat)
   | one | bit
-  | qudit (d : Nat)
+  | qreg (k : Nat)
   | tensor (a b : ITy)
   | seq (a b : ITy)
   | arr (a b : ITy)
@@ -44,13 +44,13 @@ inductive ITy where
 namespace ITy
 
 /-- A qubit. -/
-abbrev qubit : ITy := .qudit 2
+abbrev qubit : ITy := .qreg 1
 
 /-- Embed a core type. -/
 def ofTy : Ty → ITy
   | .one => .one
   | .bit => .bit
-  | .qudit d _ => .qudit d
+  | .qreg k => .qreg k
   | .tensor a b => .tensor (ofTy a) (ofTy b)
   | .seq a b => .seq (ofTy a) (ofTy b)
   | .arr a b => .arr (ofTy a) (ofTy b)
@@ -81,12 +81,12 @@ def substMeta (i : Nat) (t : ITy) : ITy → ITy
   | .arr a b => .arr (substMeta i t a) (substMeta i t b)
   | u => u
 
-/-- Back to a core type, if no metavariable is left and all dimensions are positive. -/
+/-- Back to a core type, if no metavariable is left. -/
 def toTy? : ITy → Option Ty
   | .mvar _ => none
   | .one => some .one
   | .bit => some .bit
-  | .qudit d => if h : 0 < d then some (.qudit d h) else none
+  | .qreg k => some (.qreg k)
   | .tensor a b => do pure (.tensor (← toTy? a) (← toTy? b))
   | .seq a b => do pure (.seq (← toTy? a) (← toTy? b))
   | .arr a b => do pure (.arr (← toTy? a) (← toTy? b))
@@ -96,7 +96,7 @@ def renderP : Nat → ITy → String
   | _, .mvar n => s!"?{n}"
   | _, .one => "I"
   | _, .bit => "Bool"
-  | _, .qudit d => if d = 2 then "Q" else s!"qudit {d}"
+  | _, .qreg k => if k = 1 then "Q" else s!"qreg {k}"
   | p, .tensor a b => parenIf (2 ≤ p) s!"{renderP 2 a} ⊗ {renderP 1 b}"
   | p, .seq a b => parenIf (2 ≤ p) s!"{renderP 2 a} ◁ {renderP 1 b}"
   | p, .arr a b => parenIf (1 ≤ p) s!"{renderP 2 a} ⊸ {renderP 0 b}"
@@ -131,7 +131,7 @@ def unifyF : Nat → Subst → ITy → ITy → Option Subst
     | t, .mvar i => if t.occurs i then none else some (bindMeta σ i t)
     | .one, .one => some σ
     | .bit, .bit => some σ
-    | .qudit d, .qudit e => if d == e then some σ else none
+    | .qreg d, .qreg e => if d == e then some σ else none
     | .tensor a₁ b₁, .tensor a₂ b₂ => (unifyF n σ a₁ a₂).bind fun σ => unifyF n σ b₁ b₂
     | .seq a₁ b₁, .seq a₂ b₂ => (unifyF n σ a₁ a₂).bind fun σ => unifyF n σ b₁ b₂
     | .arr a₁ b₁, .arr a₂ b₂ => (unifyF n σ a₁ a₂).bind fun σ => unifyF n σ b₁ b₂
@@ -318,8 +318,7 @@ def ofSTy (m : Mode) (p : Pos) : STy → EM ITy
     | .q => failE .boolInQMode p fun _ =>
         "the classical type Bool cannot be used inside embed { … } (Q-mode is Bool-free)"
   | .unit => pure .one
-  | .qudit n => if n == 0 then failE .typeMismatch p fun _ => "qudit 0 is not a type"
-    else pure (.qudit n)
+  | .qreg k => pure (.qreg k)
   | .tensor a b => do pure (.tensor (← ofSTy m p a) (← ofSTy m p b))
   | .seq a b => do pure (.seq (← ofSTy m p a) (← ofSTy m p b))
   | .arr a b => do pure (.arr (← ofSTy m p a) (← ofSTy m p b))
@@ -461,8 +460,8 @@ def infer (dl : Dialect) (gs : List (Ident × Ty)) : Mode → List Local → STe
         "meas is a C-mode operation and cannot be used inside embed { … }; measure outside the \
           embed and bind the result"
   | _, _, .inj n N p =>
-    if 0 < n && n ≤ N then pure (.inj n N, .arr (.qudit n) (.qudit N), [])
-    else failE .typeMismatch p fun _ => s!"inj {n} {N} needs 0 < {n} ≤ {N}"
+    if n ≤ N then pure (.inj n N, .arr (.qreg n) (.qreg N), [])
+    else failE .typeMismatch p fun _ => s!"inj {n} {N} needs {n} ≤ {N}"
   | m, sc, .lam pat body p =>
     match pat with
     | .var x ann q => do
@@ -789,10 +788,10 @@ def build (st : St) (G : List GDef) : (m : Mode) → Core → BM (Built m)
   | .q, .gate g => .ok ⟨[], .arr g.ty g.ty, .gate g⟩
   | .c, .gate g => .ok ⟨[], .arr g.ty g.ty, .embed rfl (gate_arr_quantum g) (.gate g)⟩
   | m, .inj n N =>
-    if h : 0 < n ∧ n ≤ N then
+    if h : n ≤ N then
       match m with
-      | .q => .ok ⟨[], _, .inj n N h.1 h.2⟩
-      | .c => .ok ⟨[], _, .embed rfl rfl (.inj n N h.1 h.2)⟩
+      | .q => .ok ⟨[], _, .inj n N h⟩
+      | .c => .ok ⟨[], _, .embed rfl rfl (.inj n N h)⟩
     else internal ⟨0, 0⟩ "inj bounds"
   | m, .idQ => .ok ⟨[], .arr Q Q, .lam (.var Q (admits_qubit m))⟩
   | .c, .ket b => .ok ⟨[], Q, .ket b⟩

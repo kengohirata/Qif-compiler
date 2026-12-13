@@ -282,14 +282,14 @@ theorem asum_one (f : Asn .one → K) : asum .one f = f ((), ()) := by
   simp only [bsum_nil]
 
 omit [CliffordT K] in
-theorem asum_qudit1 (h : 0 < 1) (f : Asn (.qudit 1 h) → K) : asum (.qudit 1 h) f = f ((0, ()), ()) := by
-  show bsum [1] (fun p => bsum [] (fun n => f (p, n))) = _
-  simp only [bsum_single, bsum_nil, fsum_succ, fsum_zero_dim, K_add_zero]
+theorem asum_qreg0 (f : Asn (.qreg 0) → K) : asum (.qreg 0) f = f ((), ()) := by
+  show bsum [] (fun p => bsum [] (fun n => f (p, n))) = _
+  simp only [bsum_nil]
 
 theorem sem_zeroQ (α : Asn Q) : (sem zeroQ () α : K) = if α = qa 0 then 1 else 0 := by
   obtain ⟨⟨i, ⟨⟩⟩, ⟨⟩⟩ := α
   rcases fin2_cases i with rfl | rfl <;>
-    simp +decide [zeroQ, sem, asum_one, asum_qudit1] <;>
+    simp +decide [zeroQ, sem, asum_one, asum_qreg0] <;>
     first
     | exact ite_of_decide_true rfl
     | exact ite_of_decide_false rfl
@@ -303,7 +303,7 @@ theorem sem_fillHead (ζ : Asn sink) (u : CAsn []) :
       if sa 0 = ζ then 1 else 0 := by
   obtain ⟨⟨⟩, ⟨k, ⟨⟩⟩⟩ := ζ
   rcases fin2_cases k with rfl | rfl <;>
-    simp +decide [sem, zeroQ, asum_Q, asum_one, asum_qudit1] <;>
+    simp +decide [sem, zeroQ, asum_Q, asum_one, asum_qreg0] <;>
     first
     | exact ite_of_decide_true rfl
     | exact ite_of_decide_false rfl

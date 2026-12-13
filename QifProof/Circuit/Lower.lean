@@ -1,5 +1,4 @@
 import QifProof.Sim
-import QifProof.Circuit.Close
 import Qif.Algebra.QOmega
 import Qif.Circuit.Lower
 
@@ -15,9 +14,11 @@ and targets `T = [t₁, …, t_k]` acts by
 where `σ|_T` reads the targets as a basis state of `k` qubit wires (big-endian, `t₁` first) and
 `σ[T := b]` writes one back (`FlatGate.act`).  A gate list acts in order (`runGates`), and
 `FlatCircuit.denote` is the resulting `2ⁿ × 2ⁿ` matrix on `n` qubits (qubit `0` most
-significant).  The gate matrices are the trusted `Gate.mat`.
+significant).  The gate matrices are those of an arbitrary gate interpretation
+`[CliffordT K]` (the trusted `Gate.mat` for the standard one): the lowering never looks inside a
+gate.
 
-**Headline theorems** (generic scalars `[Scalar K] [CliffordT K]`):
+**Headline theorems** (generic scalars and gates `[Scalar K] [CliffordT K]`):
 
 * `Qif.lower_run`: if `lower c = .ok f`, then for every amplitude function `ψ` (arbitrary
   spectators, arbitrary entanglement) and every output basis state `y`,
@@ -31,11 +32,11 @@ significant).  The gate matrices are the trusted `Gate.mat`.
   `⟦c₁⟧ = ⟦c₂⟧` over every scalar type (equivalence certificates checked by `decide +kernel`).
 
 Sanity checks at the end: `lower_muxXH` / `muxXHFlat_denote` (kernel check over `ℚ(ζ₈)` that
-the two semantics agree on `mux X H`) and `lower_closeH` / `closeHFlat_denote` (the closure macro
-on `SWAP ; (I ⊗ H)` lowers to `H q1; H q1; H q0`, which is `H ⊗ I ⊗ I` over every scalar type).
+the two semantics agree on `mux X H`) and `lower_swapH` / `swapHFlat_denote` (`SWAP ; (H ⊗ I)`
+lowers to the single gate `H q1`: the SWAP is a free relabelling).
 
-The proof is one structural induction (`lowerAux_spec`) on the circuit, in both directions
-(`c` and `c†`), with the invariant `Realizes G L L' M`:
+The lowering is forward only (there is no adjoint constructor).  The proof is one structural
+induction (`lowerAux_spec`) on the circuit, with the invariant `Realizes G L L' M`:
 `runGates G ψ (σ[L' := y]) = Σₓ M y x · ψ(σ[L := x])`.
 -/
 
@@ -230,24 +231,25 @@ end Bits
 section Sem
 variable {K : Type} [Scalar K] [CliffordT K]
 
-/-- The matrix of a qubit gate: the trusted `Gate.mat`, on `arity` qubit wires. -/
+/-- The matrix of a qubit gate: the interpreted structured gate, on `arity` qubit wires. -/
 def QGate.mat : (g : QGate) → Mat K (qubits g.arity) (qubits g.arity)
-  | .x => Gate.x.mat
-  | .y => Gate.y.mat
-  | .z => Gate.z.mat
-  | .h => Gate.h.mat
-  | .s => Gate.s.mat
-  | .sdg => Gate.sdg.mat
-  | .t => Gate.t.mat
-  | .tdg => Gate.tdg.mat
-  | .cx => Gate.cx.mat
-  | .cz => Gate.cz.mat
-  | .swap => Gate.swap.mat
-  | .ccx => Gate.ccx.mat
+  | .x => GateInterp.gmat Gate.x
+  | .y => GateInterp.gmat Gate.y
+  | .z => GateInterp.gmat Gate.z
+  | .h => GateInterp.gmat Gate.h
+  | .s => GateInterp.gmat Gate.s
+  | .sdg => GateInterp.gmat Gate.sdg
+  | .t => GateInterp.gmat Gate.t
+  | .tdg => GateInterp.gmat Gate.tdg
+  | .cx => GateInterp.gmat Gate.cx
+  | .cz => GateInterp.gmat Gate.cz
+  | .swap => GateInterp.gmat Gate.swap
+  | .ccx => GateInterp.gmat Gate.ccx
 
-/-- `QGate.mat` is `Gate.mat` of the structured gate. -/
+/-- `QGate.mat` is the interpretation of the structured gate. -/
 theorem QGate.mat_eq (g : QGate) :
-    (g.mat : Mat K _ _) = Mat.castPorts g.toGate_ports g.toGate_ports (g.toGate.mat : Mat K _ _) := by
+    (g.mat : Mat K _ _) =
+      Mat.castPorts g.toGate_ports g.toGate_ports (GateInterp.gmat g.toGate : Mat K _ _) := by
   cases g <;> rfl
 
 /-- The controls of a gate hold in `σ`. -/
@@ -749,40 +751,17 @@ theorem realizes_cast {xs xs' ys ys' : Ports} {G : List FlatGate} {L L' : List N
     Realizes G L L' (Mat.castPorts h₁ h₂ M) := by
   subst h₁; subst h₂; exact r
 
-/-- The matrix of the adjoint qubit gate is the adjoint matrix (from the trusted
-`Gate.mat_adj`). -/
-theorem QGate.mat_adj (q : QGate) :
-    Mat.castPorts (congrArg qubits q.arity_adj) (congrArg qubits q.arity_adj)
-      (q.adj.mat : Mat K _ _) = (q.mat : Mat K _ _)† := by
-  cases q
-  all_goals first
-    | exact Gate.mat_adj Gate.x | exact Gate.mat_adj Gate.y | exact Gate.mat_adj Gate.z
-    | exact Gate.mat_adj Gate.h | exact Gate.mat_adj Gate.s | exact Gate.mat_adj Gate.sdg
-    | exact Gate.mat_adj Gate.t | exact Gate.mat_adj Gate.tdg | exact Gate.mat_adj Gate.cx
-    | exact Gate.mat_adj Gate.cz | exact Gate.mat_adj Gate.swap | exact Gate.mat_adj Gate.ccx
-
-/-- The adjoint gate on its own wires. -/
-theorem realizes_gate_adj (q : QGate) {L : List Nat} (hL : L.Nodup) (hlen : L.length = q.arity) :
-    Realizes [FlatGate.mk q.adj [] L] L L ((q.mat : Mat K _ _)†) := by
-  rw [← QGate.mat_adj]
-  exact realizes_cast _ _ (realizes_gate q.adj hL (hlen.trans q.arity_adj.symm))
-
 theorem realizes_uncast {xs xs' ys ys' : Ports} {G : List FlatGate} {L L' : List Nat}
     {M : Mat K xs ys} (h₁ : xs = xs') (h₂ : ys = ys')
     (r : Realizes G L L' (Mat.castPorts h₁ h₂ M)) : Realizes G L L' M := by
   subst h₁; subst h₂; exact r
-
-omit [CliffordT K] in
-theorem castPorts_adj {xs xs' ys ys' : Ports} (h₁ : xs = xs') (h₂ : ys = ys') (M : Mat K xs ys) :
-    (Mat.castPorts h₁ h₂ M)† = Mat.castPorts h₂ h₁ (M†) := by
-  subst h₁; subst h₂; rfl
 
 theorem good_gate (q : QGate) {L : List Nat} {ys : Ports} (hL : L.Nodup)
     (h : ys.prod = 2 ^ L.length) : Good [FlatGate.mk q [] L] L L ys :=
   ⟨List.Perm.refl L, fun g hg => by
     rw [List.mem_singleton] at hg; subst hg; exact ⟨hL, fun _ hi => hi⟩, h⟩
 
-/-- The `par` step, shared by both directions. -/
+/-- The `par` step. -/
 theorem par_step {xs ys us vs : Ports} {L A B : List Nat} {k : Nat} {G₁ G₂ : List FlatGate}
     {M₁ : Mat K xs ys} {M₂ : Mat K us vs} (hk : xs.prod = 2 ^ k) (hkL : k ≤ L.length)
     (hL : L.Nodup) (hP : (xs ++ us).prod = 2 ^ L.length)
@@ -809,7 +788,7 @@ theorem par_step {xs ys us vs : Ports} {L A B : List Nat} {k : Nat} {G₁ G₂ :
   rw [List.take_append_drop] at hg hr
   exact ⟨hg, hr⟩
 
-/-- The `mux` step, shared by both directions. -/
+/-- The `mux` step. -/
 theorem mux_step {xs ys : Ports} {L o₀ o₁ : List Nat} {q : Nat} {G₀ G₁ : List FlatGate}
     {M₀ M₁ : Mat K xs ys} (hq : L.getLast? = some q) (hL : L.Nodup)
     (hP : (xs ++ [2]).prod = 2 ^ L.length)
@@ -835,158 +814,105 @@ theorem mux_step {xs ys : Ports} {L o₀ o₁ : List Nat} {q : Nat} {G₀ G₁ :
   obtain ⟨g₁, r₁⟩ := ih₁ hnd.1 hxs
   exact ⟨good_mux hqa g₀ g₁, realizes_mux hqa hnd.1 g₀ g₁ r₀ r₁⟩
 
-/-- **Main induction**: both directions of `lowerAux` are correct. -/
+/-- **Main induction**: `lowerAux` is correct. -/
 theorem lowerAux_spec {xs ys : Ports} (c : Circuit xs ys) :
-    (∀ {L L' : List Nat} {G : List FlatGate}, lowerAux c false L = .ok (G, L') → L.Nodup →
-        xs.prod = 2 ^ L.length → Good G L L' ys ∧ Realizes G L L' (c.denote : Mat K xs ys)) ∧
-    (∀ {L L' : List Nat} {G : List FlatGate}, lowerAux c true L = .ok (G, L') → L.Nodup →
-        ys.prod = 2 ^ L.length → Good G L L' xs ∧ Realizes G L L' ((c.denote : Mat K xs ys)†)) := by
+    ∀ {L L' : List Nat} {G : List FlatGate}, lowerAux c L = .ok (G, L') → L.Nodup →
+        xs.prod = 2 ^ L.length → Good G L L' ys ∧ Realizes G L L' (c.denote : Mat K xs ys) := by
   induction c with
   | id xs =>
-    refine ⟨fun h _ hP => ?_, fun h _ hP => ?_⟩
-    all_goals
-      simp only [lowerAux, Except.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      refine ⟨good_nil hP, ?_⟩
-    · show Realizes [] _ _ (Mat.id xs : Mat K xs xs)
-      rw [← Mat.ofFun_id]
-      exact realizes_relabel _ (fun x => x) (fun x => x) (fun _ _ => Iff.rfl) (fun _ => rfl)
-    · show Realizes [] _ _ ((Mat.id xs : Mat K xs xs)†)
-      rw [Mat.adj_id, ← Mat.ofFun_id]
-      exact realizes_relabel _ (fun x => x) (fun x => x) (fun _ _ => Iff.rfl) (fun _ => rfl)
+    intro L L' G h _ hP
+    simp only [lowerAux, Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    refine ⟨good_nil hP, ?_⟩
+    show Realizes [] _ _ (Mat.id xs : Mat K xs xs)
+    rw [← Mat.ofFun_id]
+    exact realizes_relabel _ (fun x => x) (fun x => x) (fun _ _ => Iff.rfl) (fun _ => rfl)
   | gate g =>
-    refine ⟨fun h hL hP => ?_, fun h hL hP => ?_⟩
-    all_goals
-      simp only [lowerAux] at h
-      split at h
-      · cases h
-      rename_i q hq
-      have e := QGate.toGate_ofGate? hq
-      subst e
-      split at h
-      rotate_left
-      · cases h
-      rename_i hlen
-      simp only [Except.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-    · refine ⟨good_gate _ hL hP, ?_⟩
-      have r := realizes_gate (K := K) q hL hlen
-      rw [QGate.mat_eq] at r
-      exact realizes_uncast _ _ r
-    · refine ⟨good_gate _ hL hP, ?_⟩
-      have r := realizes_gate_adj (K := K) q hL hlen
-      rw [QGate.mat_eq, castPorts_adj] at r
-      exact realizes_uncast _ _ r
+    intro L L' G h hL hP
+    simp only [lowerAux] at h
+    split at h
+    rotate_left
+    · cases h
+    rename_i hlen
+    simp only [Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    refine ⟨good_gate _ hL hP, ?_⟩
+    have r := realizes_gate (K := K) (QGate.ofGate g) hL hlen
+    rw [QGate.mat_eq] at r
+    have e := QGate.toGate_ofGate g
+    revert r
+    generalize (QGate.ofGate g).toGate_ports = hp
+    revert hp
+    rw [e]
+    intro hp r
+    exact realizes_uncast _ _ r
   | bswap xs ys =>
-    refine ⟨fun h hL hP => ?_, fun h hL hP => ?_⟩
-    all_goals
-      simp only [lowerAux, Bool.false_eq_true, ↓reduceIte] at h
-      split at h
-      · cases h
-      rename_i k hk
-      split at h
-      rotate_left
-      · cases h
-      rename_i hkL
-      simp only [Except.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-    · exact realizes_bswap xs ys (portBits_spec hk) hkL hL hP
-    · show _ ∧ Realizes _ _ _ ((Mat.bswapMat xs ys : Mat K _ _)†)
-      rw [Mat.adj_bswapMat]
-      exact realizes_bswap ys xs (portBits_spec hk) hkL hL hP
+    intro L L' G h hL hP
+    simp only [lowerAux] at h
+    split at h
+    · cases h
+    rename_i k hk
+    split at h
+    rotate_left
+    · cases h
+    rename_i hkL
+    simp only [Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact realizes_bswap xs ys (portBits_spec hk) hkL hL hP
   | regroup xs ys hxy =>
-    refine ⟨fun h _ hP => ?_, fun h _ hP => ?_⟩
-    all_goals
-      simp only [lowerAux, Except.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-    · exact ⟨good_nil (hxy.symm.trans hP),
-        realizes_relabel _ _ _ (Basis.regroup_iff hxy) (flat_regroup hxy.symm)⟩
-    · refine ⟨good_nil (hxy.trans hP), ?_⟩
-      show Realizes [] _ _ ((Mat.regroupMat xs ys hxy : Mat K xs ys)†)
-      unfold Mat.regroupMat
-      rw [Mat.adj_ofFun _ _ (Basis.regroup_iff hxy)]
-      exact realizes_relabel _ _ _ (Basis.regroup_iff hxy.symm) (flat_regroup hxy)
+    intro L L' G h _ hP
+    simp only [lowerAux, Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨good_nil (hxy.symm.trans hP),
+      realizes_relabel _ _ _ (Basis.regroup_iff hxy) (flat_regroup hxy.symm)⟩
   | comp c₁ c₂ ih₁ ih₂ =>
-    refine ⟨fun h hL hP => ?_, fun h hL hP => ?_⟩
-    · simp only [lowerAux, Bool.false_eq_true, ↓reduceIte] at h
-      split at h
-      · cases h
-      rename_i G₁ M h₁
-      split at h
-      · cases h
-      rename_i G₂ O h₂
-      simp only [Except.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      obtain ⟨g₁, r₁⟩ := ih₁.1 h₁ hL hP
-      obtain ⟨g₂, r₂⟩ := ih₂.1 h₂ (g₁.perm.nodup_iff.mpr hL) g₁.prod
-      exact ⟨good_comp g₁ g₂, realizes_comp r₁ r₂⟩
-    · simp only [lowerAux, ↓reduceIte] at h
-      split at h
-      · cases h
-      rename_i G₂ M h₂
-      split at h
-      · cases h
-      rename_i G₁ O h₁
-      simp only [Except.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      obtain ⟨g₂, r₂⟩ := ih₂.2 h₂ hL hP
-      obtain ⟨g₁, r₁⟩ := ih₁.2 h₁ (g₂.perm.nodup_iff.mpr hL) g₂.prod
-      refine ⟨good_comp g₂ g₁, ?_⟩
-      show Realizes _ _ _ ((c₂.denote ⬝ c₁.denote : Mat K _ _)†)
-      rw [Mat.adj_mul]
-      exact realizes_comp r₂ r₁
+    intro L L' G h hL hP
+    simp only [lowerAux] at h
+    split at h
+    · cases h
+    rename_i G₁ M h₁
+    split at h
+    · cases h
+    rename_i G₂ O h₂
+    simp only [Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨g₁, r₁⟩ := ih₁ h₁ hL hP
+    obtain ⟨g₂, r₂⟩ := ih₂ h₂ (g₁.perm.nodup_iff.mpr hL) g₁.prod
+    exact ⟨good_comp g₁ g₂, realizes_comp r₁ r₂⟩
   | par c₁ c₂ ih₁ ih₂ =>
-    refine ⟨fun h hL hP => ?_, fun h hL hP => ?_⟩
-    all_goals
-      simp only [lowerAux, Bool.false_eq_true, ↓reduceIte] at h
-      split at h
-      · cases h
-      rename_i k hk
-      split at h
-      rotate_left
-      · cases h
-      rename_i hkL
-      split at h
-      · cases h
-      rename_i G₁ A h₁
-      split at h
-      · cases h
-      rename_i G₂ B h₂
-      simp only [Except.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-    · exact par_step (portBits_spec hk) hkL hL hP (fun a b => ih₁.1 h₁ a b)
-        (fun a b => ih₂.1 h₂ a b)
-    · show _ ∧ Realizes _ _ _ ((c₁.denote ⊗ₖ c₂.denote : Mat K _ _)†)
-      rw [Mat.adj_kron]
-      exact par_step (portBits_spec hk) hkL hL hP (fun a b => ih₁.2 h₁ a b)
-        (fun a b => ih₂.2 h₂ a b)
+    intro L L' G h hL hP
+    simp only [lowerAux] at h
+    split at h
+    · cases h
+    rename_i k hk
+    split at h
+    rotate_left
+    · cases h
+    rename_i hkL
+    split at h
+    · cases h
+    rename_i G₁ A h₁
+    split at h
+    · cases h
+    rename_i G₂ B h₂
+    simp only [Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact par_step (portBits_spec hk) hkL hL hP (fun a b => ih₁ h₁ a b) (fun a b => ih₂ h₂ a b)
   | mux c₀ c₁ ih₀ ih₁ =>
-    refine ⟨fun h hL hP => ?_, fun h hL hP => ?_⟩
-    all_goals
-      simp only [lowerAux] at h
-      split at h
-      · cases h
-      rename_i q hq
-      split at h
-      · cases h
-      rename_i G₀ o₀ h₀
-      split at h
-      · cases h
-      rename_i G₁ o₁ h₁
-      simp only [Except.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-    · exact mux_step hq hL hP (fun a b => ih₀.1 h₀ a b) (fun a b => ih₁.1 h₁ a b)
-    · show _ ∧ Realizes _ _ _ ((Mat.mux c₀.denote c₁.denote : Mat K _ _)†)
-      rw [Mat.adj_mux]
-      exact mux_step hq hL hP (fun a b => ih₀.2 h₀ a b) (fun a b => ih₁.2 h₁ a b)
-  | adjoint c ih =>
-    refine ⟨fun h hL hP => ?_, fun h hL hP => ?_⟩
-    · simp only [lowerAux, Bool.not_false] at h
-      exact ih.2 h hL hP
-    · simp only [lowerAux, Bool.not_true] at h
-      show _ ∧ Realizes _ _ _ ((c.denote : Mat K _ _)††)
-      rw [Mat.adj_adj]
-      exact ih.1 h hL hP
+    intro L L' G h hL hP
+    simp only [lowerAux] at h
+    split at h
+    · cases h
+    rename_i q hq
+    split at h
+    · cases h
+    rename_i G₀ o₀ h₀
+    split at h
+    · cases h
+    rename_i G₁ o₁ h₁
+    simp only [Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact mux_step hq hL hP (fun a b => ih₀ h₀ a b) (fun a b => ih₁ h₁ a b)
 
 end Spec
 
@@ -1013,7 +939,7 @@ theorem lower_spec {xs ys : Ports} {c : Circuit xs ys} {f : FlatCircuit} (h : lo
   subst h
   have hP : xs.prod = 2 ^ (List.range n).length := by
     rw [List.length_range]; exact portBits_spec hn
-  exact ⟨rfl, rfl, rfl, portBits_spec hn, (lowerAux_spec c).1 hl List.nodup_range hP⟩
+  exact ⟨rfl, rfl, rfl, portBits_spec hn, lowerAux_spec c hl List.nodup_range hP⟩
 
 /-- **T5 (flat lowering), action form.**  If `lower c = .ok f`, then for every amplitude
 function `ψ` on all qubits (arbitrary spectator qubits, arbitrary entanglement), every
@@ -1170,25 +1096,21 @@ theorem muxXHFlat_denote :
       (Circuit.mux (.gate .x) (.gate .h)).denote :=
   @of_decide_eq_true _ (Mat.decEqMat _ _) (by decide +kernel)
 
-/-- The closure macro on `SWAP ; (I ⊗ H)` lowers to three uncontrolled gates: the internal
-SWAPs of the macro are free relabellings. -/
-def closeHFlat : FlatCircuit :=
-  { nQubits := 3, gates := [⟨.h, [], [1]⟩, ⟨.h, [], [1]⟩, ⟨.h, [], [0]⟩],
-    inputs := [0, 1, 2], outputs := [0, 1, 2], inDims := [2, 2, 2], outDims := [2, 2, 2] }
+/-- `SWAP ; (H ⊗ I)` lowers to the single gate `H` on qubit `1`: the SWAP is a free
+relabelling (outputs `[1, 0]`). -/
+def swapHFlat : FlatCircuit :=
+  { nQubits := 2, gates := [⟨.h, [], [1]⟩],
+    inputs := [0, 1], outputs := [1, 0], inDims := [2, 2], outDims := [2, 2] }
 
-theorem lower_closeH :
-    lower (Circuit.closeFirst (Circuit.swapThen (w := 2) (Circuit.gate .h))) = .ok closeHFlat := by
+theorem lower_swapH :
+    lower (Circuit.comp (Circuit.bswap [2] [2]) (Circuit.par (.gate .h) (.id [2]))) =
+      .ok swapHFlat := by
   rfl
 
-/-- For **every** scalar type, the three flat gates of `closeHFlat` denote `H ⊗ I_s ⊗ I_t`:
-Lemma 1 (`Circuit.closeFirst_swapThen`) transported along the verified lowering. -/
-theorem closeHFlat_denote {K : Type} [Scalar K] [CliffordT K] :
-    (closeHFlat.denote : Mat K (qubits 3) (qubits 3)) =
-      (Gate.h.mat ⊗ₖ Mat.id [2, 2] : Mat K ([2] ++ [2, 2]) ([2] ++ [2, 2])) := by
-  ext b a
-  refine (lower_denote_of_place (K := K) lower_closeH b a b a ?_ ?_).trans ?_
-  · exact (place_range (prod_qubits 3) b).trans (Basis.regroup_self _ b)
-  · exact (place_range (prod_qubits 3) a).trans (Basis.regroup_self _ a)
-  · rw [Circuit.closeFirst_swapThen]; rfl
+/-- Over `ℚ(ζ₈)`, the flat semantics of `swapHFlat` is `I ⊗ H` on the identity layout. -/
+theorem swapHFlat_denote :
+    (swapHFlat.denote : Mat QOmega (qubits 2) (qubits 2)) =
+      (Circuit.par (.id [2]) (.gate .h)).denote :=
+  @of_decide_eq_true _ (Mat.decEqMat _ _) (by decide +kernel)
 
 end Qif

@@ -9,7 +9,7 @@ A pure derivation `Γ ⊢ a` denotes a tensor with one index per port of the jud
 `sem t : CAsn Γ → Asn a → K`,
 
 the amplitude of the basis states chosen on all ports (`Γ⁺`, `Γ⁻`, `a⁺`, `a⁻`).  The clauses are
-the value clauses of `qif-machine.tex` (wires, gates, `inj`, mixed-radix casts) and **ordinary
+the value clauses (wires, interpreted gates, zero-extension `inj`, register regroupings) and **ordinary
 index contraction** on every cut (`app`, `letPair`, `letSeq`): the cut formula's assignment is
 summed over (`asum`).  A coherent `mux` is block diagonal in its control.
 
@@ -50,25 +50,24 @@ def mid {ws xs ys zs : Ports} (x : Basis ((ws ++ xs) ++ (ys ++ zs))) :
 end Basis
 
 section
-variable {K : Type} [Scalar K] [CliffordT K]
+variable {K : Type} [Scalar K] [GateInterp K]
 
 open Basis (split append)
 
-/-- The matrix of a gate, on the positive ports of its type. -/
+/-- The interpreted matrix of a gate, on the positive ports of its type. -/
 def Gate.tyMat : (g : Gate) → Mat K (g.ty.ports true) (g.ty.ports true)
-  | .x => Gate.mat .x
-  | .y => Gate.mat .y
-  | .z => Gate.mat .z
-  | .h => Gate.mat .h
-  | .s => Gate.mat .s
-  | .sdg => Gate.mat .sdg
-  | .t => Gate.mat .t
-  | .tdg => Gate.mat .tdg
-  | .cx => Gate.mat .cx
-  | .cz => Gate.mat .cz
-  | .swap => Gate.mat .swap
-  | .ccx => Gate.mat .ccx
-  | .xd d k => Gate.mat (.xd d k)
+  | .x => GateInterp.gmat .x
+  | .y => GateInterp.gmat .y
+  | .z => GateInterp.gmat .z
+  | .h => GateInterp.gmat .h
+  | .s => GateInterp.gmat .s
+  | .sdg => GateInterp.gmat .sdg
+  | .t => GateInterp.gmat .t
+  | .tdg => GateInterp.gmat .tdg
+  | .cx => GateInterp.gmat .cx
+  | .cz => GateInterp.gmat .cz
+  | .swap => GateInterp.gmat .swap
+  | .ccx => GateInterp.gmat .ccx
 
 /-- The tensor denoted by a derivation (`qif-machine.tex` p. 6, the ideal tensor `C_D`). -/
 def sem : {m : Mode} → {Γ : Ctx} → {a : Ty} → Term m Γ a → CAsn Γ → Asn a → K
@@ -86,7 +85,7 @@ def sem : {m : Mode} → {Γ : Ctx} → {a : Ty} → Term m Γ a → CAsn Γ →
     asum (.tensor A B) (fun α => sem M (s.pl ρ) α *
       sem N (((split α.1).1, (split α.2).1), (((split α.1).2, (split α.2).2), s.pr ρ)) β)
   | _, _, _, .gate g, _, β => Gate.tyMat g (split β.1).2 (split β.2).1
-  | _, _, _, .inj .., _, β => if (split β.1).2.1.val = (split β.2).1.1.val then 1 else 0
+  | _, _, _, .inj .., _, β => if Basis.flat (split β.1).2 = Basis.flat (split β.2).1 then 1 else 0
   | _, _, _, .cast .., _, β =>
     if Basis.flat (split β.1).2 = Basis.flat (split β.2).1 ∧
         Basis.flat (split β.1).1 = Basis.flat (split β.2).2 then 1 else 0

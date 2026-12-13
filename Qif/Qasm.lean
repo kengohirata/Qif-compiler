@@ -23,8 +23,8 @@ output is not verified.
 
 The layout annotation (`annot`) follows the wire order of a compiled artifact:
 
-* inputs  `Γ♯⁺ ++ α₁ … α_nIn ++ a♯⁻ ++ [r]`,
-* outputs `Γ♯⁻ ++ ζ₁ … ζ_nOut ++ a♯⁺ ++ [s]`.
+* inputs  `Γ♯⁺ ++ α₁ … α_nIn ++ a♯⁻ ++ z₀ … z_{p-1}`,
+* outputs `Γ♯⁻ ++ ζ₁ … ζ_nOut ++ a♯⁺`.
 
 Every wire has one of four roles:
 
@@ -33,9 +33,10 @@ Every wire has one of four roles:
   input state on the program inputs and reads the result from the program outputs.
 * `alpha`: an environment input, prepared in `|1⟩` (`reset; x`).
 * `zeta`: an environment sink, discarded at the end (traced out); never measured or checked.
-* `work`: the packed work register, prepared in `|0⟩` (`reset`).  On a zero work input the
-  compiled circuit outputs zero work (the verified `compile_spec`, T6), so the work register is
-  returned to `|0⟩`.
+* `zero`: a preparation qubit `z_k`, prepared in `|0⟩` (`reset`).  These are the zero inputs of
+  the register injections (constant kets); the circuit consumes them (they become program or
+  sink outputs), so there is no work register to return and no closure ancilla.  The circuit
+  meets its specification when they start in `|0⟩` (the verified machine adequacy).
 
 The qubits of a multi-qubit wire are big-endian (most significant first).
 -/
@@ -52,30 +53,30 @@ inductive Role where
   | envIn
   /-- An environment sink `ζ` (discarded, traced out). -/
   | envOut
-  /-- The packed work register. -/
-  | work
+  /-- A zero-initialised preparation qubit (consumed by the circuit). -/
+  | zero
   deriving DecidableEq, Repr, Inhabited
 
-/-- The short tag of a role (`prog`, `alpha`, `zeta`, `work`). -/
+/-- The short tag of a role (`prog`, `alpha`, `zeta`, `zero`). -/
 def Role.tag : Role → String
   | .program => "prog"
   | .envIn => "alpha"
   | .envOut => "zeta"
-  | .work => "work"
+  | .zero => "zero"
 
 /-- Description of the role of an input wire. -/
 def Role.describeIn : Role → String
   | .program => "prog input"
   | .envIn => "alpha: environment input, prepared in |1>"
   | .envOut => "zeta"
-  | .work => "work: clean ancilla, initialized to |0>"
+  | .zero => "zero: preparation qubit, initialized to |0> (consumed by the circuit)"
 
 /-- Description of the role of an output wire. -/
 def Role.describeOut : Role → String
   | .program => "prog output"
   | .envIn => "alpha"
   | .envOut => "zeta: environment sink, discarded (traced out), never measured"
-  | .work => "work: returned to |0> (verified compile_spec)"
+  | .zero => "zero"
 
 /-- One wire of the compiled circuit and its physical qubits (big-endian). -/
 structure WireInfo where
@@ -107,20 +108,19 @@ when given (source-level parameter names), else `arg` / `arg.j`. -/
 def argLabels (a : Ty) (names : List String) : List String :=
   (portLabels "arg" (a.eraseBit.ports false)).zipIdx.map fun (l, j) => names.getD j l
 
-/-- Roles of the input wires `Γ♯⁺ ++ α ++ a♯⁻ ++ [r]`; `names` are optional labels of the
+/-- Roles of the input wires `Γ♯⁺ ++ α ++ a♯⁻ ++ z`; `names` are optional labels of the
 `a♯⁻` ports (see `argLabels`). -/
 def inRoles (art : Artifact Γ a) (names : List String := []) : List (Role × String) :=
   ctxLabels true 0 (Γ.map Ty.eraseBit) ++
     (List.range art.nIn).map (fun k => (Role.envIn, s!"alpha{k}")) ++
     (argLabels a names).map (Role.program, ·) ++
-    [(Role.work, "work")]
+    (List.range art.compiled.z).map (fun k => (Role.zero, s!"z{k}"))
 
-/-- Roles of the output wires `Γ♯⁻ ++ ζ ++ a♯⁺ ++ [s]`. -/
+/-- Roles of the output wires `Γ♯⁻ ++ ζ ++ a♯⁺`. -/
 def outRoles (art : Artifact Γ a) : List (Role × String) :=
   ctxLabels false 0 (Γ.map Ty.eraseBit) ++
     (List.range art.nOut).map (fun k => (Role.envOut, s!"zeta{k}")) ++
-    (portLabels "ret" (a.eraseBit.ports true)).map (Role.program, ·) ++
-    [(Role.work, "work")]
+    (portLabels "ret" (a.eraseBit.ports true)).map (Role.program, ·)
 
 /-- Attach the qubits of each wire to its role (extra wires, which do not occur for a lowered
 artifact, are labelled `wire`). -/
@@ -196,7 +196,7 @@ def maxLen (ss : List String) : Nat := ss.foldl (fun m s => max m s.length) 0
 
 /-- The roles that own at least one qubit. -/
 def rolesPresent (an : Annot) : List Role :=
-  [Role.program, .envIn, .envOut, .work].filter fun r =>
+  [Role.program, .envIn, .envOut, .zero].filter fun r =>
     !(qubitsOf an.inputs r).isEmpty || !(qubitsOf an.outputs r).isEmpty
 
 /-- The role legend of the header (only the roles that own qubits); `aliases` mentions the
@@ -210,9 +210,9 @@ def roleLegend (an : Annot) (aliases : Bool) : List String :=
          (if aliases then " (aliases prog_in_* / prog_out_* below)." else ".")]
     | .envIn => ["//   alpha  environment inputs: prepared in |1> (reset, then x)."]
     | .envOut => ["//   zeta   environment sinks: discarded at the end (traced out); never measured."]
-    | .work =>
-      ["//   work   work register (clean ancillas): initialized to |0> (reset); the verified",
-       "//          compile_spec guarantees that it is returned to |0> at the end."]
+    | .zero =>
+      ["//   zero   preparation qubits: initialized to |0> (reset) and consumed by the circuit",
+       "//          (zero inputs of register injections; no work register, no closure ancilla)."]
   if present.isEmpty then [] else
     "// Wire roles (all qubits live in the register q; a multi-qubit wire is big-endian):" ::
       present.flatMap lines
@@ -234,19 +234,18 @@ def header (f : FlatCircuit) (an : Annot) (title : List String) (aliases : Bool)
   ["//", "// Input layout:"] ++ layoutTable true an.inputs ++
   ["// Output layout:"] ++ layoutTable false an.outputs
 
-/-- State preparation: `α = |1⟩`, work `= |0⟩`, and where to prepare the program input
+/-- State preparation: `α = |1⟩`, `z = |0⟩`, and where to prepare the program input
 (`progRef` names a program wire). -/
 def prep (an : Annot) (progRef : WireInfo → String) : List String :=
   let alphas := qubitsOf an.inputs .envIn
-  let works := qubitsOf an.inputs .work
+  let zeros := qubitsOf an.inputs .zero
   let progs := an.inputs.filter fun w => w.role == .program && !w.qubits.isEmpty
   (if alphas.isEmpty then [] else
     "" :: "// alpha: environment inputs, prepared in |1>." ::
       alphas.flatMap fun i => [s!"reset {qref i};", s!"x {qref i};"]) ++
-  (if works.isEmpty then [] else
-    "" :: "// work: clean ancillas, initialized to |0> (returned to |0> at the end: verified \
-      compile_spec)." ::
-      works.map fun i => s!"reset {qref i};") ++
+  (if zeros.isEmpty then [] else
+    "" :: "// zero: preparation qubits, initialized to |0> (consumed by the circuit)." ::
+      zeros.map fun i => s!"reset {qref i};") ++
   (if progs.isEmpty then [] else
     ["", "// prog inputs: prepare the program input state here, on " ++
       ", ".intercalate (progs.map progRef) ++ "."])
@@ -255,14 +254,11 @@ def prep (an : Annot) (progRef : WireInfo → String) : List String :=
 def footer (an : Annot) (progRef : WireInfo → String) : List String :=
   let progs := an.outputs.filter (·.role == .program)
   let zetas := qubitsOf an.outputs .envOut
-  let works := qubitsOf an.outputs .work
   ["", "// End of circuit."] ++
   (progs.map fun w => s!"// prog output {w.label}: " ++
       (if w.qubits.isEmpty then "(no qubit)" else progRef w)) ++
   (if zetas.isEmpty then [] else
-    [s!"// zeta sinks {qspan zetas}: discarded (traced out); never measured or checked."]) ++
-  (if works.isEmpty then [] else
-    [s!"// work register {qspan works}: back in |0> (verified compile_spec)."])
+    [s!"// zeta sinks {qspan zetas}: discarded (traced out); never measured or checked."])
 
 /-! ## OpenQASM 3 -/
 
@@ -439,7 +435,7 @@ def Role.short (input : Bool) : Role → String
   | .program => if input then "prog input" else "prog output"
   | .envIn => "alpha, prepared |1>"
   | .envOut => "zeta, traced out (never measured)"
-  | .work => if input then "work, starts in |0>" else "work, returned to |0> (verified)"
+  | .zero => if input then "zero, starts in |0> (consumed)" else "zero"
 
 /-- **The flat listing** (`--emit flat`): summary, physical input/output order, the role of
 every boundary qubit, then the gates in execution order, numbered from 1. -/
