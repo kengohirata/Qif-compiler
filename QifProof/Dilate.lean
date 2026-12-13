@@ -124,7 +124,7 @@ def Term.QuantumEverywhere {m : Mode} {Γ : Ctx} {a : Ty} : Term m Γ a → Prop
   | .var .. | .unit | .gate _ | .inj .. | .cast .. | .meas | .bconst _ | .ket _ =>
     Γ.all Ty.quantum = true ∧ a.quantum = true
   | .exch _ t | .lam t | .awaitQ _ t | .expose _ t | .assocL t | .assocR t | .interch t
-  | .embed _ _ t | .glob _ t =>
+  | .embed _ _ t | .glob _ t | .cwhile _ _ t =>
     (Γ.all Ty.quantum = true ∧ a.quantum = true) ∧ t.QuantumEverywhere
   | .app _ t u | .pair _ t u | .letUnit _ t u | .letPair _ t u | .seq _ t u =>
     (Γ.all Ty.quantum = true ∧ a.quantum = true) ∧ t.QuantumEverywhere ∧ u.QuantumEverywhere

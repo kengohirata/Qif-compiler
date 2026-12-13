@@ -1,0 +1,3 @@
+-- WhileInQMode: while is a C-mode construct; bind the loop outside embed { … }, e.g.
+-- let f = while … in embed { … f … }.
+def main = λx. embed { (while (y : Q) => (false ⊗ y)) x }

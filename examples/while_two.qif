@@ -1,0 +1,24 @@
+-- The quantum SWITCH of two independent measured loops (benchmark "two"):
+-- F = coin + X, G = coin + Z, in the orders f ∘ g (c = |1⟩) and g ∘ f (c = |0⟩).
+--
+-- Every entered loop step costs one round, so the two loops together need at least two:
+-- nothing halts in rounds 0 and 1.  By round 8 the halting mass is 247/256 and
+-- P(halted and c = +) = 55/64.
+
+def F : Q ⊸ Q =
+  while (x : Q) =>
+    if meas (H |0⟩) then (true ⊗ X x) else (false ⊗ x)
+
+def G : Q ⊸ Q =
+  while (x : Q) =>
+    if meas (H |0⟩) then (true ⊗ Z x) else (false ⊗ x)
+
+def main : Q ⊗ Q ⊸ Q ⊗ Q = λ(c ⊗ x).
+  let f = F in
+  let g = G in
+  embed {
+    let h ◁ q =
+      qif c then (λy. f (g y)) else (λy. g (f y))
+    in (h x ◁ q)
+    |> await
+  }

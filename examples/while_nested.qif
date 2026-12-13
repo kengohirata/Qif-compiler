@@ -1,0 +1,15 @@
+-- Nested loops (benchmark "nested"): every step of the outer loop runs the inner
+-- coin + X loop `inner` and then flips its own coin.  `while t => …` needs no annotation:
+-- the state type Q is inferred.
+--
+-- Entering the outer step costs one round and entering `inner` at least one more, so rounds 0
+-- and 1 halt with probability 0; by round 8 the halting mass is 201/256.
+
+def inner : Q ⊸ Q =
+  while x =>
+    if meas (H |0⟩) then (true ⊗ X x) else (false ⊗ x)
+
+def main : Q ⊸ Q =
+  while t =>
+    let t' = inner t in
+    if meas (H |0⟩) then (true ⊗ t') else (false ⊗ t')

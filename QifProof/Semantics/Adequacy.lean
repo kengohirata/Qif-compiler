@@ -155,6 +155,14 @@ theorem tensor_embed {Γ : Ctx} {a : Ty} (hΓ : Γ.all Ty.quantum = true) (ha : 
   rw [key, key]
   simp [cwt]
 
+/-- A loop slot has no environment: its dilation tensor is the conjugation by the slot. -/
+theorem tensor_cwhile {X : Ty} (i : Nat) (hfo : X.fo = true) (body : Term .c [X] (.tensor .bit X))
+    (ρ ρ' : CAsn (([] : Ctx).map Ty.eraseBit)) (β β' : Asn (Ty.arr X X).eraseBit) :
+    (dilateM (.cwhile i hfo body) rfl).tensor (K := K) ρ ρ' β β' =
+      sem (Dilate.slotQ i X) ρ β * star (sem (Dilate.slotQ i X) ρ' β') := by
+  show cwt [] () * (sem (Dilate.slotQ i X) ρ β * star (sem (Dilate.slotQ i X) ρ' β')) = _
+  simp [cwt]
+
 /-! ## Leaves: `ket`, `bconst`, `meas` -/
 
 /-- Evaluate a closed `if` with the instance it already carries. -/
@@ -643,6 +651,7 @@ theorem cpm_dilateM : {m : Mode} → {Γ : Ctx} → {a : Ty} → (t : Term m Γ 
   | _, _, _, .bconst b, rfl, _, _, β, β' => (ketBody_tensor b β β').symm
   | _, _, _, .ket b, rfl, _, _, β, β' => (ketBody_tensor b β β').symm
   | _, _, _, .glob _ body, rfl, ρ, ρ', β, β' => cpm_dilateM body rfl ρ ρ' β β'
+  | _, _, _, .cwhile i hfo body, rfl, ρ, ρ', β, β' => (tensor_cwhile i hfo body ρ ρ' β β').symm
   | _, _, _, .cif hfo s c t e, rfl, ρ, ρ', β, β' => by
     refine Eq.trans ?_ (tensor_cif hfo s (dilateM c rfl) (dilateM t rfl) (dilateM e rfl) ρ ρ' β β').symm
     simp only [cpm, cpm_dilateM c rfl, cpm_dilateM t rfl, cpm_dilateM e rfl]

@@ -13,14 +13,17 @@ import QifProof.Test.SwitchAdequacy
 import QifProof.Test.Lower
 import QifProof.Test.SeqProgress
 import QifProof.Test.Frontend
+import QifProof.While.Bridge
+import QifProof.While.CheckWhileClock
+import QifProof.Test.While
 
 /-!
-# Axiom audit
+# Trusted-base audit
 
 Every headline theorem and every kernel-checked test depends only on the three standard axioms
-of Lean (`propext`, `Classical.choice`, `Quot.sound`) or a subset of them: no `sorryAx`, no
-custom axiom and no `Lean.ofReduceBool` (i.e. no `native_decide`).  `#guard_msgs` makes
-`lake build` fail if this ever changes.
+of Lean (`propext`, `Classical.choice`, `Quot.sound`) or a subset of them: no placeholder for an
+unfinished proof, no user-declared postulate and no `Lean.ofReduceBool` (no compiled evaluation
+is trusted).  `#guard_msgs` makes `lake build` fail if this ever changes.
 -/
 
 /-! ## Exact scalars ℚ(ζ₈) -/
@@ -718,3 +721,441 @@ custom axiom and no `Lean.ofReduceBool` (i.e. no `native_decide`).  `#guard_msgs
 /-- info: 'Qif.Test.SeqProgress.injEx_zero' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Qif.Test.SeqProgress.injEx_zero
+
+/-! ## Measured `while`: graded CP loop semantics (`QifProof/While/GradedLoop.lean`) -/
+
+/-- info: 'Qif.While.SuperOp.trace_adjoin_of_isometry' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.SuperOp.trace_adjoin_of_isometry
+
+/-- info: 'Qif.While.Graded.gComp_assoc' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.Graded.gComp_assoc
+
+/-- info: 'Qif.While.Graded.whileLoop_fixpoint' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.Graded.whileLoop_fixpoint
+
+/-- info: 'Qif.While.Graded.whileLoop_unique' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.Graded.whileLoop_unique
+
+/-- info: 'Qif.While.Graded.whileLoop_const' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.Graded.whileLoop_const
+
+/-- info: 'Qif.While.Graded.returnLe_const' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.Graded.returnLe_const
+
+/-- info: 'Qif.While.Graded.returnLe_const_fixpoint' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.Graded.returnLe_const_fixpoint
+
+/-- info: 'Qif.While.telescoping_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.telescoping_eq
+
+/-- info: 'Qif.While.telescoping_le' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.telescoping_le
+
+/-! ## Measured `while`: SWAP clock & transfer polynomial (`QifProof/While/Clock.lean`) -/
+
+/-- info: 'Qif.While.isOneHot_iff_unique' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.isOneHot_iff_unique
+
+/-- info: 'Qif.While.ctrlRun_preserves_oneHot' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.ctrlRun_preserves_oneHot
+
+/-- info: 'Qif.While.ctrlGate_preserves_oneHot' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.ctrlGate_preserves_oneHot
+
+/-- info: 'Qif.While.waitGate_preserves_oneHot' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.waitGate_preserves_oneHot
+
+/-- info: 'Qif.While.sector_ctrlRun_wait' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.sector_ctrlRun_wait
+
+/-- info: 'Qif.While.sector_ctrlGate_wait' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.sector_ctrlGate_wait
+
+/-- info: 'Qif.While.sector_waitGate_other' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.sector_waitGate_other
+
+/-- info: 'Qif.While.guardGate_unitary' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.guardGate_unitary
+
+/-- info: 'Qif.While.ctrlRun_unitary' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.ctrlRun_unitary
+
+/-- info: 'Qif.While.ctrlGate_unitary' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.ctrlGate_unitary
+
+/-- info: 'Qif.While.waitGate_unitary' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.waitGate_unitary
+
+/-- info: 'Qif.While.ClockInstr.applyList_preserves_oneHot' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.ClockInstr.applyList_preserves_oneHot
+
+/-- info: 'Qif.While.ClockInstr.swapClock_recurrence' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.ClockInstr.swapClock_recurrence
+
+/-- info: 'Qif.While.ClockInstr.aAfter_eq_transferPoly' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.ClockInstr.aAfter_eq_transferPoly
+
+/-- info: 'Qif.While.ClockInstr.roundReturned_eq_transferPoly' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.ClockInstr.roundReturned_eq_transferPoly
+
+/-! ## Measured `while`: unfolding preservation & earliest arrival (`QifProof/While/Unfold.lean`) -/
+
+/-- info: 'Qif.While.ctrlRun_embedState' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.ctrlRun_embedState
+
+/-- info: 'Qif.While.waitGate_embedState' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.waitGate_embedState
+
+/-- info: 'Qif.While.projPending_embedState' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.projPending_embedState
+
+/-- info: 'Qif.While.initRun_embedState' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.initRun_embedState
+
+/-- info: 'Qif.While.offGuard_segment' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.offGuard_segment
+
+/-- info: 'Qif.While.earliest_arrival' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.earliest_arrival
+
+/-- info: 'Qif.While.wellGuarded_expansion' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.wellGuarded_expansion
+
+/-- info: 'Qif.While.applyList_allGuardedBy_id' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.applyList_allGuardedBy_id
+
+/-- info: 'Qif.While.unfolding_preservation' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.unfolding_preservation
+
+/-! ## Measured `while`: operational machine & progress (`QifProof/While/Progress.lean`) -/
+
+/-- info: 'Qif.While.measurement_completeness' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.measurement_completeness
+
+/-- info: 'Qif.While.trace_haltReturn_add_contState' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.trace_haltReturn_add_contState
+
+/-- info: 'Qif.While.applyListMat_preserves_oneHotMat' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.applyListMat_preserves_oneHotMat
+
+/-- info: 'Qif.While.trace_embedMat' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.trace_embedMat
+
+/-- info: 'Qif.While.detStep_deterministic' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.detStep_deterministic
+
+/-- info: 'Qif.While.detStep_preserves_wf' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.detStep_preserves_wf
+
+/-- info: 'Qif.While.scan_reaches_measureP0' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.scan_reaches_measureP0
+
+/-- info: 'Qif.While.while_operational_progress' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.while_operational_progress
+
+/-- info: 'Qif.While.zero_halting_still_progresses' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.zero_halting_still_progresses
+
+/-! ## Measured `while`: marked dilation & graded adequacy (`QifProof/While/Adequacy.lean`) -/
+
+/-- info: 'Qif.While.expandTreeAux_isExpansion' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.expandTreeAux_isExpansion
+
+/-- info: 'Qif.While.compileBodyAux_waitSites_range' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.compileBodyAux_waitSites_range
+
+/-- info: 'Qif.While.superOp_eq_of_ket_bra' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.superOp_eq_of_ket_bra
+
+/-- info: 'Qif.While.marked_dilation_channel' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.marked_dilation_channel
+
+/-- info: 'Qif.While.unfolding_preservation_mat' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.unfolding_preservation_mat
+
+/-- info: 'Qif.While.loopStep_trace_preserving' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.loopStep_trace_preserving
+
+/-- info: 'Qif.While.transferPoly_loopChainPrefix' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.transferPoly_loopChainPrefix
+
+/-- info: 'Qif.While.loopChain_distinctSites' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.loopChain_distinctSites
+
+/-- info: 'Qif.While.loopChain_roundChannel_eq_whileLoop' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.loopChain_roundChannel_eq_whileLoop
+
+/-- info: 'Qif.While.returnLe_eq_gradedSum' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.returnLe_eq_gradedSum
+
+/-- info: 'Qif.While.operational_trace_telescoping' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.operational_trace_telescoping
+
+/-- info: 'Qif.While.returnLe_monotone_loewner' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.returnLe_monotone_loewner
+
+/-- info: 'Qif.While.returnLe_trace_le' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.returnLe_trace_le
+
+/-- info: 'Qif.While.returnInf_leastFixpoint' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.returnInf_leastFixpoint
+
+/-! ## Measured `while`: compiler-to-proof bridge (`QifProof/While/Bridge.lean`) -/
+
+/-- info: 'Qif.While.unfold_sites_bound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.unfold_sites_bound
+
+/-- info: 'Qif.While.unfold_sites_nodup' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.unfold_sites_nodup
+
+/-- info: 'Qif.While.unfoldToClockInstrs_distinctSites' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.unfoldToClockInstrs_distinctSites
+
+/-- info: 'Qif.While.unfoldToClockInstrs_preserves_oneHot' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.unfoldToClockInstrs_preserves_oneHot
+
+/-- info: 'Qif.While.unfoldToClockInstrs_roundReturned_eq_transferPoly' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.unfoldToClockInstrs_roundReturned_eq_transferPoly
+
+/-- info: 'Qif.While.unfoldToClockInstrs_marked_dilation' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.unfoldToClockInstrs_marked_dilation
+
+/-- info: 'Qif.While.compileStep_pipeline' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.compileStep_pipeline
+
+/-- info: 'Qif.While.compileWhile_root_pipeline' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.compileWhile_root_pipeline
+
+/-! ## Measured `while`: kernel-checked benchmarks (`QifProof/While/CheckWhileClock.lean`), kernel-checked -/
+
+/-- info: 'Qif.While.CheckWhileClock.evalSparse_mergeAdd' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.CheckWhileClock.evalSparse_mergeAdd
+
+/-- info: 'Qif.While.CheckWhileClock.evalSparse_normalizeTerms' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.CheckWhileClock.evalSparse_normalizeTerms
+
+/-- info: 'Qif.While.CheckWhileClock.evalSparse_stepInstr' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.CheckWhileClock.evalSparse_stepInstr
+
+/-- info: 'Qif.While.CheckWhileClock.distinctSites_switch_8' does not depend on any axioms -/
+#guard_msgs in
+#print axioms Qif.While.CheckWhileClock.distinctSites_switch_8
+
+/-- info: 'Qif.While.CheckWhileClock.switch_check_8' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.CheckWhileClock.switch_check_8
+
+/-- info: 'Qif.While.CheckWhileClock.two_check_8' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.CheckWhileClock.two_check_8
+
+/-- info: 'Qif.While.CheckWhileClock.nested_check_8' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.CheckWhileClock.nested_check_8
+
+/-- info: 'Qif.While.CheckWhileClock.mixed_check_8' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.CheckWhileClock.mixed_check_8
+
+/-- info: 'Qif.While.CheckWhileClock.switch_plus_1' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.CheckWhileClock.switch_plus_1
+
+/-- info: 'Qif.While.CheckWhileClock.switch_plus_3' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.CheckWhileClock.switch_plus_3
+
+/-- info: 'Qif.While.CheckWhileClock.switch_plus_5' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.CheckWhileClock.switch_plus_5
+
+/-- info: 'Qif.While.CheckWhileClock.switch_plus_7' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.CheckWhileClock.switch_plus_7
+
+/-- info: 'Qif.While.CheckWhileClock.switch_totals_8' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.CheckWhileClock.switch_totals_8
+
+/-- info: 'Qif.While.CheckWhileClock.two_totals_8' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.CheckWhileClock.two_totals_8
+
+/-- info: 'Qif.While.CheckWhileClock.nested_totals_8' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.CheckWhileClock.nested_totals_8
+
+/-- info: 'Qif.While.CheckWhileClock.mixed_totals_8' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.CheckWhileClock.mixed_totals_8
+
+/-- info: 'Qif.While.CheckWhileClock.switch_measured_wait_8' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.CheckWhileClock.switch_measured_wait_8
+
+/-- info: 'Qif.While.CheckWhileClock.switch_measured_wait_lt_unmeasured' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.CheckWhileClock.switch_measured_wait_lt_unmeasured
+
+/-! ## Measured `while`: surface-to-clock pipeline tests (`QifProof/Test/While.lean`), kernel-checked -/
+
+/-- info: 'Qif.While.Test.switch_type' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.Test.switch_type
+
+/-- info: 'Qif.While.Test.switch_has_loop' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.Test.switch_has_loop
+
+/-- info: 'Qif.While.Test.coin_type' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.Test.coin_type
+
+/-- info: 'Qif.While.Test.two_type' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.Test.two_type
+
+/-- info: 'Qif.While.Test.nested_type' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.Test.nested_type
+
+/-- info: 'Qif.While.Test.inline_switch_type' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Qif.While.Test.inline_switch_type
+
+/-- info: 'Qif.While.Test.inline_switch_same_lists' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.Test.inline_switch_same_lists
+
+/-- info: 'Qif.While.Test.reject_higher_order' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Qif.While.Test.reject_higher_order
+
+/-- info: 'Qif.While.Test.reject_higher_order_used' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Qif.While.Test.reject_higher_order_used
+
+/-- info: 'Qif.While.Test.reject_in_embed' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Qif.While.Test.reject_in_embed
+
+/-- info: 'Qif.While.Test.reject_capture' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Qif.While.Test.reject_capture
+
+/-- info: 'Qif.While.Test.reject_body_type' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Qif.While.Test.reject_body_type
+
+/-- info: 'Qif.While.Test.switch_layout' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.Test.switch_layout
+
+/-- info: 'Qif.While.Test.switch_list_lengths' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.Test.switch_list_lengths
+
+/-- info: 'Qif.While.Test.switch_one_block' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.Test.switch_one_block
+
+/-- info: 'Qif.While.Test.switch_sites_nodup' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.Test.switch_sites_nodup
+
+/-- info: 'Qif.While.Test.switch_compiles_and_bridges' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.Test.switch_compiles_and_bridges
+
+/-- info: 'Qif.While.Test.switch_rounds_8' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.Test.switch_rounds_8
+
+/-- info: 'Qif.While.Test.switch_conditional_8' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.Test.switch_conditional_8
+
+/-- info: 'Qif.While.Test.switch_measured_8' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.Test.switch_measured_8
+
+/-- info: 'Qif.While.Test.coin_rounds_6' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.Test.coin_rounds_6
+
+/-- info: 'Qif.While.Test.two_rounds_6' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.Test.two_rounds_6
+
+/-- info: 'Qif.While.Test.nested_rounds_6' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.Test.nested_rounds_6

@@ -68,6 +68,7 @@ def Gate.tyMat : (g : Gate) → Mat K (g.ty.ports true) (g.ty.ports true)
   | .cz => GateInterp.gmat .cz
   | .swap => GateInterp.gmat .swap
   | .ccx => GateInterp.gmat .ccx
+  | .call i k => GateInterp.gmat (.call i k)
 
 /-- The tensor denoted by a derivation (`qif-machine.tex` p. 6, the ideal tensor `C_D`). -/
 def sem : {m : Mode} → {Γ : Ctx} → {a : Ty} → Term m Γ a → CAsn Γ → Asn a → K
@@ -110,6 +111,7 @@ def sem : {m : Mode} → {Γ : Ctx} → {a : Ty} → Term m Γ a → CAsn Γ →
   | _, _, _, .ket _, _, _ => 0
   | _, _, _, .cif .., _, _ => 0
   | _, _, _, .glob .., _, _ => 0
+  | _, _, _, .cwhile .., _, _ => 0
 
 /-- Context assignment from the basis states of the context's inputs and outputs. -/
 def CAsn.ofB : (Γ : Ctx) → Basis (ctxPorts true Γ) → Basis (ctxPorts false Γ) → CAsn Γ

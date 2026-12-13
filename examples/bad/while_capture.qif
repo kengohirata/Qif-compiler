@@ -1,0 +1,2 @@
+-- WhileCapture: a loop body may use only its state (and globals); u is an outer variable.
+def main = λ(u ⊗ x). (while (y : Q) => if meas u then (true ⊗ y) else (false ⊗ y)) x

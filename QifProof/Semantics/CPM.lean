@@ -195,6 +195,10 @@ def cpm : {m : Mode} → {Γ : Ctx} → {a : Ty} → Term m Γ a →
       (if b.1 = 0 then cpm t ((s.map Ty.eraseBit).pr ρ) ((s.map Ty.eraseBit).pr ρ') β β'
         else cpm e ((s.map Ty.eraseBit).pr ρ) ((s.map Ty.eraseBit).pr ρ') β β'))
   | _, _, _, .glob _ body, ρ, ρ', β, β' => cpm body ρ ρ' β β'
+  -- the one-layer (finite) view of a loop: conjugation by its opaque slot.  The loop's actual
+  -- CP semantics, the least fixed point `Σ_r B ∘ D^r`, is `QifProof/While/GradedLoop.lean`.
+  | _, _, _, .cwhile (X := X) i _ _, ρ, ρ', β, β' =>
+    sem (Dilate.slotQ i X) ρ β * star (sem (Dilate.slotQ i X) ρ' β')
 
 /-- The tensor of a dilation: environment inputs in `|1⟩`, environment sinks traced. -/
 def Dilated.tensor {Γ : Ctx} {a : Ty} (d : Dilated Γ a) (ρ ρ' : CAsn (Γ.map Ty.eraseBit))

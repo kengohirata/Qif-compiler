@@ -1,0 +1,756 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,amsmath,amssymb,amsthm,mathtools,booktabs}
+\usepackage[margin=24mm,top=24mm,bottom=23mm,headheight=15pt]{geometry}
+\usepackage{fancyhdr,xcolor}
+
+\definecolor{ink}{HTML}{142D47}
+\definecolor{blue}{HTML}{155979}
+\definecolor{green}{HTML}{006D66}
+\definecolor{paper}{HTML}{EEF6F7}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue,pdftitle={Measured while by forward circuit generation}]{hyperref}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\sffamily\small\color{blue}OPERATIONAL SEMANTICS \quad / \quad Measured iteration}
+\fancyhead[R]{\sffamily\small\color{blue}$\lambda^{\mathsf{qif}}$ \qquad Research note}
+\fancyfoot[L]{\sffamily\small\color{blue}Qif \quad / \quad Theory note \quad 13 December 2026}
+\fancyfoot[R]{\sffamily\small\color{blue}\thepage}
+\renewcommand{\headrulewidth}{.35pt}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt}
+\setlength{\abovedisplayskip}{7pt}\setlength{\belowdisplayskip}{7pt}
+\setlength{\abovedisplayshortskip}{4pt}\setlength{\belowdisplayshortskip}{4pt}
+\newcommand{\sect}[2]{\par{\color{green}\sffamily\bfseries\small #1}\par\vspace{0pt}{\color{ink}\sffamily\bfseries\LARGE #2}\par\vspace{4pt}}
+\newcommand{\hd}[1]{\par\smallskip{\color{blue}\bfseries\sffamily #1}\par\nopagebreak}
+\newcommand{\boxnote}[1]{\par\smallskip{\setlength{\fboxsep}{9pt}\noindent\colorbox{paper}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{#1}}}\par\smallskip}
+\newcommand{\arr}{\multimap}
+\newcommand{\seq}{\mathbin{\triangleleft}}
+\newcommand{\ket}[1]{\lvert #1\rangle}
+\newcommand{\qif}{\mathsf{qif}}
+\newcommand{\C}{\mathbb C}
+\raggedbottom
+\newcommand{\B}{\mathsf{Bool}}
+\newcommand{\wh}{\mathsf{while}}
+\newcommand{\cif}{\mathsf{cif}}
+\newcommand{\id}{\mathsf{id}}
+\newcommand{\sem}[1]{[\![#1]\!]}
+\newcommand{\Tr}{\operatorname{Tr}}
+\newcommand{\CP}{\mathsf{CP}}
+\newcommand{\Dbl}{\mathsf{dbl}}
+\newcommand{\done}{\mathsf{done}}
+\newcommand{\run}{\mathsf{run}}
+\newcommand{\wait}{\mathsf{wait}}
+\newcommand{\call}{\mathsf{call}}
+\newcommand{\swap}{\mathsf{SWAP}}
+\newcommand{\extend}{\mathsf{extend}}
+\newcommand{\scan}{\mathsf{scan}}
+\newcommand{\test}{\mathsf{test}}
+\newcommand{\supp}{\operatorname{supp}}
+\newcommand{\fresh}{\mathsf{fresh}}
+\newcommand{\arrw}{\longrightarrow}
+\newcommand{\nextp}[2]{\newpage\sect{#1}{#2}}
+\begin{document}
+\sect{01 \quad / \quad RESULT}{Measured while by forward circuit generation}
+
+Consider a measured loop $f$ passed to a quantum switch. In one order
+the machine reaches $f$ before a gate $g$. In the other order it reaches
+$f$ after $g$. Measuring which call is waiting can distinguish the
+orders. The machine below stores the location coherently, and asks only
+whether the entire program has returned.
+
+\boxnote{\textbf{Theorem (relative to finite normalisation).}
+For a fully linked, finite-data program in the language on page 2,
+there is a fixed strategy generating an adaptive sequence of finite
+circuits. On the original input, the subchannel returned in round $k$
+is exactly the source coefficient $C_k$ for $k$ loop steps, including
+nested and exiting steps. In particular
+\[
+  \operatorname{Return}_{\le n}(M)=\sum_{k=0}^{n}C_k,
+  \qquad \operatorname{Return}_{\infty}(M)=\sem{M}_{\rm CPM}.
+\]
+The equations hold with any external reference. Each nonfinal state
+has a prescribed next action. An execution may continue forever.
+The generated instructions use forward primitive names, coherent
+controls, permutations, basis preparations and a binary test.
+No rule reads gate entries, constructs an adjoint or restarts the input.}
+
+\hd{The new instruction}
+A guarded delay at site $j$ exchanges the running position with waiting
+position $j$ under its guard. An amplitude arriving there enters the
+waiting position. An amplitude waiting there from the preceding round
+returns to the running position. The two directions use a single
+controlled swap. Old and new arrivals can be present together.
+
+\hd{Dependencies and scope}
+The finite input to this construction is the normaliser with side
+outputs in \emph{Progress by cut elimination with side outputs}
+(\texttt{seq-progress.tex}), together with the finite C-mode dilation.
+Pages 4--5 specify the extension to symbolic registers needed here.
+The present argument is a paper proof. Neither this machine nor that
+normaliser has been verified in Lean. The target permits controlled
+uses of arbitrary named gates. Time and space can grow without bound.
+
+\nextp{02 \quad / \quad SOURCE}{One measured step and a persistent state}
+Keep the finite pure language Q over qubits and finite qubit registers.
+Its linear arrows, tensor, sequence
+$\seq$, both associations, exposure, await, interchange and coherent
+choice are unchanged. C retains measurement, classical case analysis,
+basis constants, linear binding, acyclic closed definitions, and
+embedding of Q. Add to C the rule
+\[
+ \frac{\Gamma\,;\,x:X\vdash_C S:\B\otimes X
+           \qquad X\text{ first-order}}
+      {\Gamma\,;\,\varnothing\vdash_C \wh(x.S):X\arr X}.
+                                                        \tag{1}
+\]
+$\Gamma$ consists of reusable closed definitions. A first-order type
+contains no arrow. A call starts with the supplied
+state. False returns the updated state. True supplies it to a fresh
+copy of $S$. In particular the final test counts as a step.
+A pre-test while first tests inside $S$ and returns the unchanged
+state on the false branch.
+
+All linear information shared with a later iteration must be in $X$.
+The state input is provided once. The machine need not decide
+whether the loop will exit.
+The step may use nested loops and higher-order arguments internally.
+A C binding can make the resulting channel available as a linear
+variable in both arms of an embedded Q conditional. Such a binding
+has one logical instance. Two instantiations of a closed definition
+have distinct instances.
+
+\hd{Independent denotational clause}
+Use the finite C doubled-tensor interpretation, including its
+convention for classical data. Erase $\B$ to a qubit in the pure
+dilation, select diagonal blocks for a classical test, and use diagonal
+data at public classical interfaces. The two blocks of the step are
+CP maps $B,D:X\to X$ for false and true. Their sum is trace
+nonincreasing. With right-to-left composition put
+\[
+ \sem{\wh(x.S)}=\mu L.\,(B+L\circ D)
+               =\sum_{r\ge0}B\circ D^r .                         \tag{2}
+\]
+For every positive input $\rho$ the sum of the traces of the first
+$m$ terms plus $\Tr D^m(\rho)$ is bounded by $\Tr\rho$, by
+telescoping. The finite Choi matrices increase in positive order and
+have bounded trace. Their limit is CP, solves the equation by
+continuity, and lies below every CP pre-fixed point by induction on
+$m$. Loss inside a nested step and infinite continuation both
+contribute to nonreturn.
+
+\nextp{03 \quad / \quad DENOTATION}{What does a round count?}
+Give the C interpretation a formal cost variable $u$ and write
+$C_M(u)=\sum_{k\ge0}u^k C_{M,k}$. The coefficients are doubled
+tensors. For a linked first-order program they are CP maps.
+\begin{itemize}\setlength\itemsep{1pt}
+\item Finite leaves and pure embeddings have degree zero. Build a
+coherent Q conditional first and double that entire tensor.
+\item Linear rules act coefficientwise. Bilinear links and tensor
+products add the degrees of their operands by convolution. An
+application of a bound channel in two Q arms links its one C
+producer into one pure consumer.
+\item A classical case adds the guard degree to the degree of the
+selected branch. Sum the two diagonal guard-block contributions.
+Each closed global instantiation has fresh labels.
+\item Let $B(u),D(u)$ select the two blocks of the step series.
+At (1) define $W(u)$ by
+\[
+ \begin{aligned}
+ W(u)&=uB(u)+uW(u)D(u),\\
+ W_0&=0,\qquad W_{k+1}=B_k+\sum_{i+j=k} W_i D_j .
+ \end{aligned}                                                     \tag{3}
+\]
+\end{itemize}
+These clauses determine each coefficient using finitely many
+subterms and smaller indices. They involve no circuit execution.
+At $u=1$ the sum agrees with (2), as justified on page 8.
+
+\hd{The shared clock}
+Two complete histories with different total costs may be separated.
+Even within a given cost, distinct classical histories are summed as
+CP contributions. Within a fixed history the coherent placements of
+one C variable must still be added as amplitudes. No history field
+records the order chosen by an embedded $\qif$.
+
+\boxnote{The execution strategy will spend one round per unit of
+\emph{total} cost. The depth of a syntax tree is only a bound on
+how much code to generate. Two independent loop calls which both
+exit immediately use two rounds, even if each needs only one level
+of unfolding. A loop-free return is visible in round zero.}
+
+\nextp{04 \quad / \quad FINITE COMPILATION}{Cut the recursion at named slots}
+Expand acyclic globals by instance. Replace each outermost occurrence
+of the closed operator in (1) by a distinct slot $i:X_i\arr X_i$.
+The resulting finite program is the root template. The one-step
+template for a slot with body $S$ is
+\[
+ \lambda x.\ \mathsf{let}\ (b,y)=S[x]\ \mathsf{in}   \cif\ b\ \mathsf{then}\ \call_{\rm next}(y)                  \mathsf{else}\ y .                              \tag{4}
+\]
+Give direct loops in $S$ distinct child slots. The next slot also
+names a child and points back to this template. This defines finite
+code with a recursive table. An instance address is the word of
+child names from the root. Its length is its depth, starting at one.
+
+\hd{The finite interface}
+First dilate the template with opaque first-order slot constants.
+Keep the local $\alpha$ preparations, $\zeta$ sinks, zero extensions
+and branch padding of the finite translation fixed. In particular
+the control of each classical case goes to a private output sink.
+Each local template (4) has the same state width at its two ends,
+so the numbers of local preparation and environment output bits
+agree by the signed width equation. Use the same physical register
+positions for those two local lists, in their respective orders.
+
+Give each direct child $i$ an extra opaque register sort $E_i$. Add
+one input $e_i:E_i$ and one sink $d_i:E_i\arr I$. At the slot
+use the pure closure
+\[
+ \lambda x.\ \mathsf{let}\ (y,e')=V_i(x,e_i)\ \mathsf{in}           \mathsf{let}\ ()=d_i(e')\ \mathsf{in}\ y ,
+\]
+where $V_i:X_i^\sharp\otimes E_i\to X_i^\sharp\otimes E_i$ is a
+gate symbol. The superscript erases classical bits. A classical
+alternative missing that slot passes $e_i$ straight to $d_i$.
+These pairs do not enter the local padding arithmetic. A shared
+C binding has its pair already at the producer.
+
+\hd{The two kinds of names}
+A logical address owns the environment of one source call. Each
+physical copy of a slot instruction in the generated list has a
+separate site identifier. All copies of the same logical call act
+on the same register. Only physical sites get waiting positions.
+
+\nextp{05 \quad / \quad PARAMETRICITY}{Why an unallocated environment can be named}
+The finite normaliser uses an integer width and plans
+$\mathcal T_A(n,e)$ with $n-e=w(A)$. To compile one template, use
+the free abelian group on the ordinary bit and its direct private
+sorts. Physical lists have nonnegative count vectors. A private sort
+has its own unit vector. No primitive except its slot acts on it,
+and a guard always uses an ordinary bit.
+
+\hd{Register lemma}
+One finite normalisation of the template yields a list valid for
+every replacement of each $E_i$ by a finite qubit block, including
+an empty block. Its signed tensor is the template tensor with the
+specified gates on the blocks.
+
+\textit{Proof.}
+Order a list by sort, breaking ties by the recorded port positions.
+Keep the signed count rule at tensor, sequence and arrow. Quote and
+read a private atom by a through wire. The five plan constructors,
+linear binding and application use only concatenation, permutation,
+bypassing, and guarding on ordinary bits. At the only width-sensitive
+step, splitting a plan for $A\seq B$, the middle vector is
+$m=n-w(A)$. A returned pair of plans witnesses its nonnegativity.
+In a choice the two middle vectors coincide, so match positions
+sort by sort and pass the same guard through both stages. A bypass
+adds its own vector. Exposure and await read first-order lists in
+the same sorts. The type induction for closures and the tree
+induction for plans are unchanged. Replacing each atom by its block
+preserves every wiring equation, including the controlled split.
+This proves the lemma by the finite proof in \texttt{seq-progress.tex}.
+\hfill$\square$
+
+\hd{A fixed physical layout}
+At the full circuit boundary there is exactly one wire of each
+private sort. Every gate preserves the multiset of sorts. Canonically
+put the private wires at the end at each instruction boundary.
+A layout change then permutes ordinary wires and leaves the unique
+wire of each private sort at its own position. For a controlled
+sublist, do this on the targets, leaving its guards untouched.
+Equivalently insert the boundary shuffles on both sides of every
+instruction and cancel adjacent layout identifications.
+
+Thus a slot acts on its named data positions and on an external
+block. Nothing else in the parent touches that block. Installing
+a larger block cannot change an old gate, its data positions, or
+its guard. The compiler needs no dimension for an unexpanded slot.
+
+\nextp{06 \quad / \quad REWRITING}{Insert the next body after a delay}
+Flatten each finite template in its given order. Serialise independent
+instructions in source order. A coherent case adds its literal to
+every instruction in the corresponding arm, including permutations.
+Write $g$ for a conjunction of literals on wires separate from
+the targets. A slot under $g$ becomes the marked instruction
+$\wait_j^g$ with a suspended template at logical address $a$.
+The identifier $j$ includes the physical path of copies.
+
+\hd{Finite lists $L_n$}
+$L_0$ contains the root, with all its slots suspended. To form
+$L_{n+1}$ perform the following rewrite once at each current
+frontier, in list order.
+\[
+    \underbrace{\wait_j^g\{a\}}_{\text{unexpanded}}
+     \quad\arrw\quad
+    \underbrace{\wait_j^g}_{\text{retained}}
+               \ \cdot\ \operatorname{guard}_g(\operatorname{body}(a)).
+                                                                  \tag{5}
+\]
+The body is the compiled template (4) on the slot data positions.
+Its children enter as suspended waits with fresh site identifiers.
+Use one new local environment block per logical address expanded
+at this level. Allocate in address order. An existing wait keeps
+its identifier, even when newly inserted gates precede it in the
+list. Never expand a newly inserted frontier in this same pass.
+
+All instructions in the inserted segment retain $g$. None writes
+its wires. Existing parent guards are included in $g$. The register
+lemma guarantees that all previously allocated positions persist.
+In $L_n$, bodies are present through depth $n$ and the last waits
+are at depth $n+1$.
+
+\hd{A formal meaning of a delay}
+For the proof, interpret a wait by the polynomial
+\[
+                  D_g(z)=(I-P_g)+zP_g,                            \tag{6}
+\]
+where $P_g$ is the basis predicate of $g$. The empty guard has
+$P_g=I$. Ordinary instructions are constant. Let $U_n(z)$ be the
+resulting product in execution order and $J_n$ append the prescribed
+preparations. An expanded slot contributes $z$ times its body on its
+active block. Even a frontier contributes $z$ on activation.
+There is no phase oracle for $z$ in the execution. It is a formal
+indeterminate used to count delays on an amplitude.
+
+\nextp{07 \quad / \quad ADEQUACY OF THE LIST}{Relate the two cost variables}
+Write $V_{n,k}=[z^k]U_n(z)J_n$. For a pure tensor $V$ let
+$\Dbl(V)=V\otimes\overline V$ with paired ports. At a data
+interface it sends the outer product of $v,w$ to the outer product
+of $Vv,Vw$. This notation is only for denotation.
+
+\boxnote{\textbf{Marked dilation lemma.} For every $0\le k\le n$,
+with $E$ the full output environment,
+\[
+               \Tr_E\Dbl(V_{n,k})=C_{M,k}.                        \tag{7}
+\]
+At distinct degrees the cross terms vanish after the same trace.}
+
+\hd{First compare pure tensors}
+On the unit circle (6) is a controlled scalar of modulus one.
+An expanded child together with its local and descendant registers
+is a width-preserving unitary there. Starting at the frontier, apply
+the register lemma to each parent with that child substituted.
+Guarding every instruction of a child by $g$ gives the guarded child
+product. Thus the complete list agrees with the finite syntactic
+dilation with one scalar $z$ at each entered slot, including cutoffs.
+Equality on the whole circle is polynomial equality. This argument
+does not assume that counting printed copies of an instruction
+recovers the number of source calls.
+
+\hd{Then compare histories}
+At the syntax level retain each classical case control sink. On a
+fixed environment output label, recurse through the C syntax. At a
+case read that sink, include the guard and only the arm selected.
+An entered template adds one. A reached frontier also adds one
+and is marked as a cutoff. Ordinary linear links add the costs of
+their premises. An embedded Q term contributes zero. This traversal
+assigns one degree to every nonzero output row, independently of
+the data input.
+
+Indeed a case sink fixes a single arm, with the other arm's padding
+and private bypass. In a cut the linked indices are program ports.
+Environment labels stay external, so every summand in the cut has
+the same degree. In particular a shared producer linked to a Q term
+contributes one degree even if the two arms of that term use it in
+different places. These facts prove the row claim by induction.
+A trace matches the two environment labels, which proves the
+cross-term assertion.
+
+\nextp{08 \quad / \quad ADEQUACY OF THE LIST}{From marked rows to the least fixed point}
+\hd{End of the marked dilation proof}
+At a fixed degree trace the environment in the doubled syntax.
+For finite primitives the result is the finite dilation equation.
+Independent environments at a link give the convolution of the two
+degree decompositions. At a classical case the control sink forces
+the same guard outcome on both sides. Inactive padding, including
+the private registers routed unchanged, has unit norm on its
+prepared input. This gives precisely the selected-arm rule of
+page 3. A Q conditional stays inside the one pure tensor that is
+doubled. At a loop body the entry contributes one to the cost in
+(3), then either the exit or the continuing link is taken.
+
+Reaching a frontier at depth $n+1$ requires at least $n+1$ entries,
+since every ancestor was entered too. Thus no row at $k\le n$
+reaches a cutoff. Conversely a complete source history of cost
+$k\le n$ fits in this tree. This proves (7). In particular the
+CP coefficient is formed by extracting the amplitude coefficient
+and then doubling it. Squaring the formal variable in a product of
+polynomials would count the same cost twice.
+\hfill$\square$
+
+\hd{Bound and convergence}
+At $z=1$ the finite list with all preparations is an isometry.
+Tracing its environment gives a channel. The row argument splits
+that channel into a finite sum of CP contributions, including all
+terms in $\sum_{k\le n} C_{M,k}$. Hence these increasing partial sums
+are trace nonincreasing. Equivalently their Choi matrices are positive
+with traces bounded by the input dimension.
+
+The same argument works on open C subterms after orienting their
+signed ports using finite quote and read. Moving the ports back
+only reindexes the entries of each pure tensor before doubling.
+The sum of squared norms of those tensors is unchanged. Thus each
+subterm has an absolutely convergent coefficient series in finite
+dimension. The finite linear and bilinear links commute with the
+sums, including their Cauchy products.
+
+Finally, the series of (3) enumerates finite lists of continuing
+steps followed by an exit. Evaluation at one therefore gives (2),
+starting with innermost loop definitions. Structural induction now
+gives $\sum_k C_{M,k}=\sem M_{\rm CPM}$. No infinite register is
+needed to represent the source state.
+
+\nextp{09 \quad / \quad EXECUTION}{A one-hot position register}
+Keep one bit $p_0$ for running and one $p_j$ per physical wait site.
+Exactly one position bit is high on each basis component. Write
+$|0\rangle_{\rm pos}$ for the running position, where $p_0=1$,
+and $|j\rangle_{\rm pos}$ for waiting at $j$. A superposition
+of positions is allowed. Initialise at the running position.
+A new site receives a bit in state zero.
+
+\hd{One sweep}
+Visit the current finite list from left to right, once. Replace each
+instruction by one of the following two circuits.
+\[
+\begin{array}{ccl}
+   G^g\text{ on data} &\longmapsto&
+       G\text{ on those data under }p_0=1\text{ and }g,\\[2pt]
+   \wait_j^g &\longmapsto&
+       \swap(p_0,p_j)\text{ under }g.
+\end{array}                                                       \tag{8}
+\]
+The same rule for $G$ covers layout permutations. In the second
+line there is deliberately no extra condition on $p_0$. The swap
+must pick up the amplitude already waiting at $j$. This instruction
+can be implemented by three controlled bit flips with the additional
+literals of $g$. Both rules preserve one-hotness.
+
+\hd{The only test}
+At the end of the sweep measure $p_0$ in the computational basis.
+On outcome one the position register has one fixed state. Return
+the data and discard the environment and position register.
+On zero keep the entire unnormalised pending state, add the next
+layer by (5), and start another sweep. No individual $p_j$, guard
+or case record is measured by the controller.
+
+\hd{What advances}
+Before a waiting amplitude reaches its site, $p_0$ is low. Data
+gates leave it untouched, as do the swaps of all other sites. At
+its own swap it resumes immediately after the wait. It may encounter
+another wait later in this sweep. In that event it stops there
+until the next sweep. Thus the controller can scan old code without
+reapplying the old prefix to that amplitude. A later round can still
+issue guarded instances of the same named gate.
+
+\nextp{10 \quad / \quad TRANSITION SYSTEM}{Small steps and a fixed strategy}
+Let $A$ be the ordered list of unexpanded addresses with their
+physical sites. A configuration also carries the current list $L$,
+the allocated layout, round $r$ and a subnormalised state $\rho$.
+Use $\mathcal G(\rho)$ for the physical operation of a generated
+gate. The following rules suppress the unchanged fields.
+\[
+\begin{aligned}
+ (\scan(d::K),\rho)&\arrw
+     (\scan(K),\mathcal G_{(8),d}(\rho)),\\
+ (\scan([]),\rho)&\arrw(\test,\rho),\\
+ (\test,\rho)&\arrw
+   \begin{cases}
+      \done(\Tr_{E,\rm pos}\rho_1) &p_0=1,\\
+      (\extend(A),\rho_0)&p_0=0 .
+   \end{cases}
+\end{aligned}
+\]
+Here $\rho_b$ is the subnormalised result of the corresponding
+two-outcome projection on $p_0$. The last rule is one prescribed
+instrument with two outcomes. No division by an outcome probability
+is required. Zero-mass branches may be omitted.
+
+\hd{Initialisation and extension}
+Compile the root by the finite stack machine, writing frontier
+waits in place of slots. Prepare its local wires and position bits.
+Start $\scan(L_0)$ in round zero. At extension freeze the frontier
+list, allocate new local blocks in lexicographic logical address
+order, and process its physical sites in old list order.
+\[
+\begin{aligned}
+ (\extend(j::A),L)&\arrw
+           (\extend(A),\operatorname{insert}_{j}(L)),\\
+ (\extend([]),L')&\arrw (\scan(L'),L',r+1).
+\end{aligned}
+\]
+The first rule requests (4) from the finite normaliser or its cache,
+uses (5), and appends zeroed position bits for new sites. The second
+rule uses the newly collected frontier at the next extension.
+Fresh inputs are tensored onto the pending state. All insertions use
+stable site identifiers. Compiling a template, expanding a finite
+controlled permutation and preparing a block abbreviate their
+ordinary finite instruction sequences.
+
+\boxnote{A choice of position is never offered to the strategy.
+Register allocation and the whole list for a round depend only on
+the source and the round number. Only the binary outcome selects
+whether the next list is needed.}
+
+\nextp{11 \quad / \quad FIXED LIST}{A swap extracts one polynomial coefficient}
+Fix a list $L$, all its positions, and a possibly entangled initial
+vector $v$ including preparations. Denote its instructions by
+$1,\ldots,m$. Let $a_i(r)$ be the data vector in the running mode
+after the first $i$ instructions of sweep $r$, along the branch that
+has not returned in previous sweeps. Use unnormalised vectors.
+At the sweep entrance
+\[
+      a_0(0)=v,\qquad a_0(r+1)=0,\qquad a_i(-1)=0 .
+\]
+Ordinary gates satisfy $a_i(r)=G_i a_{i-1}(r)$, with their original
+controls included in $G_i$.
+
+\hd{Wait equation}
+At a wait at instruction $i$ with unique site $j$ and guard $P$,
+the old vector in mode $j$ lies in the range of $P$. This holds
+initially because that vector is zero. Immediately after this swap
+the new vector at $j$ is $P a_{i-1}(r)$. Every other instruction
+fixes that mode until the same site in the next sweep. In particular
+the pending projection keeps it unchanged. This proves the invariant
+and gives
+\[
+  \boxed{a_i(r)=(I-P)a_{i-1}(r)+P a_{i-1}(r-1).}                    \tag{9}
+\]
+On the guard, the two one-hot sectors are exchanged. Off the guard
+the running sector continues. There is no collision even when the
+two incoming amplitudes have the same data vector.
+
+\hd{Transfer identity}
+Form the formal series $A_i(z)=\sum_{r\ge0}a_i(r)z^r$.
+Equation (9) is precisely $A_i(z)=D_g(z)A_{i-1}(z)$.
+For an ordinary gate $A_i(z)=G_i A_{i-1}(z)$. Starting with
+$A_0(z)=v$ and multiplying gives
+\[
+                   a_m(r)=[z^r]U_L(z)v .                           \tag{10}
+\]
+The complete returned amplitude has the fixed running position.
+Crucially (9) adds the two terms on the same running wire before
+the next instruction. Splitting them into classical histories would
+give a different machine.
+
+\nextp{12 \quad / \quad GROWING LIST}{The already executed sweeps remain valid}
+Embed an old state into a larger layout by preparing the fresh
+private inputs and adding empty position bits. A physical site at
+depth $d$ lies under the inherited guards of its $d-1$ ancestors.
+All position names are stable across insertion.
+
+\hd{Earliest arrival}
+In a fixed expansion, the first possible capture at a site of depth
+$d$ occurs in sweep $d-1$ or later. After that site's swap, a running
+amplitude satisfying its guard is possible in sweep $d$ or later.
+
+\textit{Proof.}
+At depth one the first assertion is immediate and the second follows
+from (9). For the inductive step consider a body immediately after
+its parent's wait. Before the parent can release, its running input
+to the body is supported off the parent guard. Every new instruction
+is guarded by that predicate and leaves its control positions intact.
+All internal wait modes start empty. Induction over these earlier
+sweeps and over the instructions of the body therefore leaves them
+empty, and the running component off the parent guard is unchanged.
+A child cannot capture before the parent first releases. Apply (9)
+at the child for the second assertion. This proof also covers a
+nested call under additional controls and a zero-width state.
+\hfill$\square$
+
+\hd{Extension lemma}
+On $L_{n+1}$ the first $n+1$ sweeps, numbered $0,\ldots,n$, give
+exactly the running and pending states of $L_n$ under the embedding.
+
+\textit{Proof.}
+The new bodies follow waits of depth $n+1$. None of those waits
+can release during the indicated sweeps. The preceding argument
+makes each inserted segment the identity there, with all its new
+positions empty. Modes waiting elsewhere pass through the insertion
+untouched. All old gates see the same wires by the register lemma,
+and the binary projection on $p_0$ respects the embedding. Induct
+in list order within each sweep, then in sweep order.
+\hfill$\square$
+
+\boxnote{The lemma compares the pending vectors themselves, with
+all correlations among physical sites. Agreement of the probability
+of returning would be too weak to justify feeding a state to the
+next circuit.}
+
+\nextp{13 \quad / \quad MAIN THEOREM}{Progress and adequacy for the online machine}
+\hd{Progress}
+Every template has finite syntax because recursive calls are slots.
+The finite strategy terminates on its signed derivation, by the
+finite theorem and page 5. A round expands a fixed finite frontier.
+Each such expansion adds finitely many sites and wires. A sweep
+visits a finite list in order, and the end test is a complete binary
+instrument. On nonreturn the empty-running sector consists of
+waiting modes by one-hotness. The controller never needs to
+identify an occupied site or decide whether an amplitude is zero.
+
+Thus each reachable nonfinal configuration has a next action. Every
+round reaches its prescribed test after finitely many administrative
+steps and gates. Determinism here is determinism of the strategy and
+of its next instrument. It does not specify the outcome of a test.
+
+\hd{Adequacy}
+At the start of sweep $r$ the actual pending state, with the fresh
+preparations, is the state obtained by running the earlier sweeps on
+the fixed list $L_r$. For $r=0$ this is initialisation. For the
+induction step perform the sweep and test, retain the pending
+component, and use the extension lemma with $n=r$. Equation (10)
+then gives $V_{r,r}$ for the actual returned amplitude in sweep $r$.
+By (7), discarding its environment gives $C_{M,r}$ on the original
+input. Linearity gives the result for mixed inputs. All instructions,
+shuffles and projections can be tensored with an untouched reference.
+
+Distinct return times are classical alternatives. The sum through
+round $n$ is $\sum_{r\le n} C_{M,r}$. Taking its increasing limit
+using page 8 gives exactly the least-fixed-point interpretation.
+For a normalised input $\rho$ this proves
+\[
+ \begin{aligned}
+   \Pr_\rho[\text{still pending after }n]
+       &=1-\sum_{r=0}^n\Tr(C_{M,r}(\rho)),\\
+   \Pr_\rho[\text{never returns}]
+       &=1-\Tr(\sem M_{\rm CPM}(\rho)).
+ \end{aligned}
+\]
+In particular progress holds even when the second probability is
+one. No convergence rate is needed to generate any given round.
+\hfill$\square$
+
+\nextp{14 \quad / \quad EXAMPLE}{A switch that can distinguish the scheduler}
+Let $F$ toss a fresh fair coin each step. On zero exit unchanged.
+On one apply $X$ and repeat. Let $G=Z$. Prepare the order control
+in $|+\rangle$. Order zero runs $F$ then $G$, order one runs $G$
+then $F$. Use one logical instance of $F$. Write $P_b$ for the
+order predicate and let $x$ be a unit target vector.
+
+\hd{Sweep zero}
+Before any loop body is installed the machine scans these four
+instructions in order.
+\[
+     \wait_a^{q=0},\quad Z^{q=0},\quad
+     Z^{q=1},\quad \wait_b^{q=1}.
+\]
+After the sweep the pending vector, in position, order and target
+order, is
+\[
+      2^{-1/2}\big(|a\rangle|0\rangle x
+                    +|b\rangle|1\rangle Zx\big).
+\]
+No running component remains. The test therefore returns pending
+with certainty. The relative phase is intact.
+
+\hd{Sweep one and later}
+Insert the two guarded copies of the first body after $a,b$.
+They use the same first coin. In mode $b$ the earlier $Z$ on the
+one arm is skipped because the position is still waiting. When $b$
+is reached that amplitude resumes. The two exit components now
+have the same position, coin and target $Zx$, so the returned order
+is $|+\rangle$ with total mass $1/2$ in this sweep. Continuing
+components are held at the two new sites.
+
+After $r$ continuations the returned map at cost $r+1$ has a Kraus
+representative
+\[
+     K_r=2^{-(r+1)/2}
+       (P_0\otimes ZX^r+P_1\otimes X^r Z).
+\]
+The order is $|+\rangle$ for even $r$ and $|-\rangle$ for odd $r$.
+Thus $\Pr(+)=\sum_{j\ge0}2^{-(2j+1)}=2/3$. Measuring the waiting
+site in sweep zero would give $1/2$. Allocating the coin by physical
+copy instead of logical instance can likewise leave a spurious
+record of the order.
+
+\nextp{15 \quad / \quad CHECKS}{Two moving calls, nesting and divergence}
+\hd{Two loops}
+Replace $G$ by a second independent fair loop that applies $Z$ on
+continuation. For $a,b$ continuations respectively the total cost
+is $k=a+b+2$. The two orders have relative sign $(-1)^{ab}$. Thus
+for $k\ge2$ the return mass is $(k-1)2^{-k}$, and the joint mass
+of return and $+$ is $2^{-k}$ times the number of such pairs with
+$ab$ even. In the limit the probability of $+$ is $1-(1/3)^2=8/9$.
+One order can start its second loop while the other is still in
+its first. The machine never measures this difference.
+
+\hd{Nested calls}
+An outer step runs $F$, then uses a fresh fair coin to exit or
+repeat. Forget the target and count only return mass. The inner
+generating function is $f(u)=u/(2-u)$. Thus
+\[
+       w(u)=\tfrac{u}{2}f(u)(1+w(u))
+            =\frac{u^2}{4-2u-u^2}.
+\]
+The first coefficients are $0,0,1/4,1/8,1/8$. The outer call and
+every inner call each consume their own tick. For a separate
+divergence check a classical fair bit returns immediately on zero
+and enters a forever-continuing loop on one.
+
+\hd{Reproducible finite checks}
+The companion \texttt{python/check\_while\_clock.py} uses sparse exact
+arithmetic in $\mathbb Q(\sqrt2)$ for these hand-written dilations.
+For every sweep from zero through eight it compares all returned
+amplitudes with formal coefficient evaluation on the final list.
+It also compares all positions including pending amplitudes against
+a run with all eight layers installed initially, checks probability
+conservation, and checks the independent source mass formulas.
+
+\begin{center}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Through round 8 & Returned & Pending & Returned and $+$\\
+\midrule
+Switch of $F,Z$ & $255/256$ & $1/256$ & $85/128$\\
+Switch of two loops & $247/256$ & $9/256$ & $55/64$\\
+Nested loop & $201/256$ & $55/256$ & ---\\
+Partial divergence & $1/2$ & $1/2$ & ---\\
+\bottomrule
+\end{tabular}
+\end{center}
+The check exercises the scheduling rules on finite examples. The
+general statement rests on the proofs above.
+
+\nextp{16 \quad / \quad CONTRACT}{What an implementation must retain}
+\hd{At the source boundary}
+Use the C-only rule (1) and first-order loop state. Link the program
+at a data boundary. The quantum part may contain arbitrary finite
+higher-order cuts, including $\mathsf{assocR}$ and $\mathsf{expose}$.
+The language has neither unguarded recursive definitions nor a pure
+quantum while. A repeated body cannot capture a free linear variable
+outside its threaded state.
+
+\hd{At the compilation boundary}
+Compile one layer with slot symbols, using the finite normaliser
+with side outputs. Preserve the identity of a logical environment
+across placements. Preserve the identity of every existing wait
+across growth. When a new layer is added, inherit every enclosing
+guard on every new instruction, including permutations and waits.
+The finite templates may be cached. An optimiser would have to
+preserve the delay semantics and the embedding of pending states.
+
+\hd{At the execution boundary}
+One running bit and one waiting bit per physical site suffice for
+the stated representation. Each sweep executes a finite controlled
+list and measures the running bit. Old gates can reappear in later
+lists. An amplitude resumes where it waited. No processed prefix
+is undone. The algorithm may allocate unused registers, may scan
+large inactive regions, and need not have finite expected running
+time. It assumes the controlled form of each named gate is available,
+with its specified phase. It makes no single-query guarantee.
+
+\hd{Relation to the project}
+{\small\raggedright
+\begin{tabular}{@{}ll@{}}
+Finite proof & \texttt{docs/seq-progress.tex}\\
+C syntax and dilation & \texttt{Qif/Syntax.lean}, \texttt{Qif/Dilate.lean}\\
+Finite doubled semantics & \texttt{QifProof/Semantics/CPM.lean}
+\\
+Earlier proposals & \texttt{cpm-while.tex}, \texttt{incremental-dilation.tex}
+\end{tabular}\par}
+The swap in (8) replaces the transition between unfolding depths
+in the earlier proposals. It uses only the guard and the two
+position bits. The Lean executable is unchanged.
+
+\boxnote{The three independent obligations are the register lemma
+(page 5), the identification of degrees with source costs
+(pages 7--8), and the extension of actual pending states (page 12).
+The last obligation is what permits lazy execution on one input.}
+\end{document}

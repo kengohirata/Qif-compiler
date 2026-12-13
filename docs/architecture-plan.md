@@ -1,6 +1,6 @@
 # Qif Lean — Architecture Plan, v2
 
-Status: 2026-12-13 · Phase 1 implemented and verified · Phases 2–3 specified.
+Status: 2026-12-13 · Phases 1, 2 and 3 implemented and verified (`lake build`, 218 jobs).
 
 This is the normative blueprint of the verified Qif compiler. It replaces the v1 plan, whose
 closure-ancilla construction (negative ports closed by `U†`) has been retired: the v2 compiler
@@ -25,9 +25,9 @@ implementation work:
 2. What changed from v1
 3. Phase 1: the finite dagger-free compiler (implemented)
 4. Phase 1: proof architecture and headline theorems (implemented)
-5. Phase 1: tests, audit, executables
-6. Phase 2: finite templates with named slots and `wait_j^g`
-7. Phase 3: the sweep machine for measured `while`
+5. Phase 1: tests, audit, executables (implemented)
+6. Phase 2: finite templates with named slots and `wait_j^g` (implemented)
+7. Phase 3: the sweep machine for measured `while` (implemented)
 8. Module map
 9. Risk register
 
@@ -42,9 +42,10 @@ implementation work:
   `decide +kernel` only). Every headline theorem and kernel-checked test is listed in
   `QifProof/Audit.lean`, which `#print axioms` each one; the allowed set is exactly
   `[propext, Classical.choice, Quot.sound]`.
-* **Forward gates only.** Gates are named symbols `x y z h s sdg t tdg cx cz swap ccx`
-  (`Qif/Circuit/Gate.lean`). `sdg`/`tdg` are ordinary members of the alphabet; no pass produces
-  them from `s`/`t`. No IR has an adjoint/inverse constructor, and no pass inspects a gate matrix.
+* **Forward gates only.** Gates are named symbols `x y z h s sdg t tdg cx cz swap ccx` (plus
+  opaque call slots `call i k` for `while` templates, `Qif/Circuit/Gate.lean`). `sdg`/`tdg` are
+  ordinary members of the alphabet; no pass produces them from `s`/`t`. No IR has an
+  adjoint/inverse constructor, and no pass inspects a gate matrix.
 * **Interpretation-parametric proofs.** The machine, the compiler and all semantic theorems are
   stated for an arbitrary `[GateInterp K]` (any matrices for the gate symbols). Only the CPM layer
   (dilation of measurements and constants) and flat lowering use the standard Clifford+T
@@ -60,6 +61,7 @@ implementation work:
 | Work registers `r`, `s` and the closure macro | Removed. The only extra wires are the `z` zero-initialised preparation qubits introduced by register injections (`inj`) and constant kets. |
 | Machine restricted to first-order cuts for unconditional proofs | The seq-progress machine normalises **every** well-typed Q derivation, including higher-order open terms, unrestricted `assocR` and `expose`. |
 | `QifProof/Causal/*`, `QifProof/Compile/*` (conditional closure legality) | Replaced by `QifProof/Machine/*`: unconditional witness-tensor soundness and a logical-relation termination proof. |
+| No measured iteration in `Qif/` | C-mode `while x => S` (`X` first-order) compiled to finite templates (`Qif/While/Template.lean`) and executed on the SWAP clock (`Qif/While/{Clock,Sim,Emit}.lean`), verified in `QifProof/While/*` and `QifProof/Test/While.lean`. |
 
 ## 3. Phase 1: the finite dagger-free compiler
 
@@ -68,8 +70,8 @@ implementation work:
 `Qif/Syntax.lean`. Types `one | bit | qreg k | tensor | seq (◁) | arr (⊸)` with `Q = qreg 1`.
 Two modes: Q (pure, linear, the BV structure `seq/letSeq/awaitQ/expose/assocL/assocR/interch`,
 coherent choice `mux`, gates, injections `inj k K`, regroupings `cast`) and C (adds measurement,
-classical `cif`, basis constants, globals, and `embed` of Q). Derivations are intrinsically typed
-(`Term m Γ a`, contexts split by `Split` evidence).
+classical `cif`, basis constants, globals, `while`, and `embed` of Q). Derivations are
+intrinsically typed (`Term m Γ a`, contexts split by `Split` evidence).
 
 **Signed ports.** `Ty.pos`/`Ty.neg` count positive/negative qubit ports
 (`arr A B`: `pos = A.neg + B.pos`, `neg = A.pos + B.neg`); the signed width is
@@ -138,7 +140,7 @@ produces the **normal list** `D : Circ (Γ⁺ + Z + A⁻)` on wires `Γ⁺ Z A�
 * `Qif/Circuit/Lower.lean`: `lower : Circuit xs ys → Except String FlatCircuit` — flat qubit
   gate lists with polarity controls `ctrls : List (Nat × Bool)`; block swaps, regroupings and
   parallel composition are free relabellings.
-* `Qif/Qasm.lean` (OpenQASM 3.0), `Qif/Viz.lean` (ASCII/SVG), `Qif/Sim.lean` +
+* `Qif/Qasm.lean` (OpenQASM 3.0 / 2.0), `Qif/Viz.lean` (ASCII/SVG), `Qif/Sim.lean` +
   `Qif/Simulate.lean` (exact `ℚ(ζ₈)` simulator), `Qif/Channel.lean` (channel/Choi views),
   `Qif/Frontend/*` (concrete syntax), `Cli.lean` (`qifc`), `Main.lean` (`smoke`).
 
@@ -210,74 +212,76 @@ ill-sized machine state cannot be built); `Env.split_spec` and `splitRule_wp` gi
 * `QifProof/Test/Regression.lean`, `Lower.lean`, `Frontend.lean`: regressions, flat lowering,
   frontend positive/negative cases.
 * `QifProof/Audit.lean`: `#print axioms` for every headline theorem and test.
-* Executables: `lake exe smoke`; `lake exe qifc FILE --emit qasm3 | viz`, `qifc sim FILE --input`.
+* Executables: `lake exe smoke`; `lake exe qifc FILE --emit qasm3|flat|viz|svg|stats|ir|sim`.
 
-## 6. Phase 2: finite templates with named slots and `wait_j^g`
+## 6. Phase 2: finite templates with named slots and `wait_j^g` (implemented)
 
-Source: `while-progress.tex` pp. 2–6. Phase 2 adds the C-only rule
-`Γ; x:X ⊢ S : Bool ⊗ X, X first-order ⟹ Γ; ∅ ⊢ while(x.S) : X ⊸ X` and compiles **one layer**
-at a time; it does not yet execute rounds.
+Source: `while-progress.tex` pp. 2–6. Implemented in `Qif/Syntax.lean`, `Qif/Frontend/`,
+`Qif/Circuit/Gate.lean`, `Qif/Dilate.lean`, and `Qif/While/Template.lean`.
 
-### 6.1 Requirements on the finite compiler (already met by Phase 1)
+### 6.1 Surface and syntax
 
-* **Symbolic gates, interpretation-parametric proofs.** A slot `i : X_i ⊸ X_i` is compiled as an
-  opaque gate symbol `V_i : X_i♯ ⊗ E_i → X_i♯ ⊗ E_i` on its data positions and a private
-  register sort `E_i`. Every Phase 1 semantic theorem holds for an arbitrary `GateInterp`, so it
-  applies verbatim once the gate alphabet contains slot symbols.
-* **Control contexts.** Coherent choice is the `ctrl` node of `Circ`; flat lowering accumulates
-  nested controls into the literal list `ctrls : List (Nat × Bool)` of each `FlatGate`. This is
-  exactly the guard `g` (a conjunction of literals on wires separate from the targets) that a
-  slot occurrence inherits when it becomes `wait_j^g`. Permutations inside an arm are relabellings
-  and therefore inherit `g` for free.
-* **Forward generation.** No pass inverts or reads matrices, as required by the contract of
-  `while-progress.tex` p. 16.
+* C-only rule `Term.cwhile` (`Qif/Syntax.lean`):
+  `Γ; x:X ⊢ S : Bool ⊗ X, X first-order ⟹ Γ; ∅ ⊢ while(x.S) : X ⊸ X`.
+* Surface syntax `while x => S` / `while (x : X) => S` (`Qif/Frontend/{Parser,Elab}.lean`), with
+  explicit error kinds `WhileInQMode`, `HigherOrderWhile`, and `WhileCapture`.
+* `Gate.call (i : Nat) (arity : Nat)` (`Qif/Circuit/Gate.lean`, `QGate.call`) represents an
+  unexpanded loop slot in the gate alphabet. Because all Phase 1 semantic theorems quantify over
+  arbitrary `[GateInterp K]`, they hold with slot symbols present.
 
-### 6.2 Additions
+### 6.2 Template extraction and compilation (`Qif/While/Template.lean`)
 
-1. **Gate alphabet.** `Gate := named | slot (i : SlotId) (arity : Nat)`; `GateInterp` interprets
-   slots by an arbitrary matrix (Phase 2 proofs quantify over it). `QGate`/QASM print slots as
-   opaque `gate` declarations.
-2. **Private sorts (register lemma, p. 5).** Widths become count vectors over the ordinary bit and
-   the private sorts `E_i` (free abelian group); one wire per private sort at the boundary,
-   canonically placed last. Proof obligation: one normalisation is valid for every block size of
-   each `E_i`, including empty (the Phase 1 proofs only use concatenation, permutation,
-   bypassing and guarding on ordinary bits, so they lift sortwise).
-3. **Templates (p. 4).** Expand globals by instance; replace each outermost `while` by a slot;
-   the one-step template `λx. let (b,y) = S[x] in cif b then call_next(y) else y`; dilate with
-   opaque slot constants, keeping local `α` preparations, `ζ` sinks, zero extensions and padding
-   fixed; per child `i` an input `e_i : E_i` and sink `d_i : E_i ⊸ I`.
-4. **Names.** A *logical address* `a` (word of child names) owns one environment; a *physical
-   site* `j` (position of a copy in the flat list, including the path of copies) owns one waiting
-   bit. All copies of one logical call act on the same register.
-5. **Flat instructions.** `FlatInstr := gate (G, g, targets) | wait (j, g, a)`; flattening turns
-   a slot gate under guard `g` into `wait_j^g{a}`.
-6. **Theorems.** Register lemma; template compilation correctness (Phase 1 theorems with slot
-   symbols); guard inheritance (`ctrls` of every instruction contains the enclosing literals).
+* `Term.renum`: numbers outermost `cwhile` nodes in preorder `k, k + 1, …` without entering
+  loop bodies; a `let f = F in ...` bound once is one logical call even when `f` occurs in both
+  arms of a `qif`.
+* `stepTerm`: builds the one-step template (4) `λx. let (b, y) = S[x] in cif b then next(y) else y`
+  with `next = cwhile 0 S₀` as slot `0` and inner loops as slots `1 … m`.
+* `compileStep` / `compileForest` / `compileWhile`: compiles the root and every loop template
+  through the finite pipeline `Qif.pipeline` + `Qif.lower` (with `homeFixup` returning the state
+  to `nIn … nIn+w-1` and environment sinks to `envPositions`), producing `WProgram` (`RootCode`
+  plus `List TCode`).
+* `QifProof/While/Bridge.lean` (`compileStep_pipeline`, `compileWhile_root_pipeline`) connects
+  `compileStep` and `compileWhile` directly to `Qif.pipeline` and `Qif.lower`.
 
-## 7. Phase 3: the sweep machine for measured `while`
+## 7. Phase 3: the sweep machine for measured `while` (implemented)
 
-Source: `while-progress.tex` pp. 6–16, `while-progress.ja.md` §§2–5, checked numerically by
-`python/check_while_clock.py`.
+Source: `while-progress.tex` pp. 6–16, `while-progress.ja.md` §§2–5. Implemented in
+`Qif/While/{Clock,Sim,Emit}.lean` and `Cli.lean`, and verified in `QifProof/While/*` and
+`QifProof/Test/While.lean`.
 
-* **Lists `L_n` (rewrite (5)).** `L_0` is the root with all slots suspended. `L_{n+1}` replaces
-  each current frontier `wait_j^g{a}` by `wait_j^g · guard_g(body(a))`, inserting the compiled
-  template; new children are fresh suspended waits; existing waits keep their identifiers; new
-  local environment blocks are allocated in logical-address order.
-* **Execution (8).** One-hot position register: `p₀` (running) and one `p_j` per physical site.
-  A sweep replaces a gate `G^g` by `G` under `p₀ = 1 ∧ g`, and `wait_j^g` by `SWAP(p₀, p_j)`
-  under `g` (deliberately no condition on `p₀`). At the end of the sweep measure only `p₀`:
-  on `1` return the data and discard environment and positions; on `0` keep the whole pending
-  state, extend by one layer, start the next sweep.
-* **Transition system (p. 10).** Configurations `scan(K) | test | extend(A) | done`, one
-  prescribed two-outcome instrument per round.
-* **Proof obligations.** Wait equation (9) `a_i(r) = (I−P) a_{i−1}(r) + P a_{i−1}(r−1)`;
-  transfer identity `a_m(r) = [z^r] U_L(z) v`; identification of degrees with source costs
-  `C_{M,k}` (`W(u) = uB(u) + uW(u)D(u)`); extension of pending states; progress (each nonfinal
-  configuration has one prescribed next action); adequacy
-  `Return_{≤n}(M) = Σ_{k≤n} C_{M,k}`, `Return_∞(M) = ⟦M⟧_CPM`.
-* **Executable checks.** Reproduce the table of `while-progress.tex` p. 15 (SWITCH of `F, Z`,
-  two loops, nested loop, partial divergence) and the `2/3` vs `1/2` interference example with
-  the exact simulator, cross-checked against `python/check_while_clock.py`.
+* **Lists `L_n` (rewrite (5), `Qif/While/Clock.lean`).** `initial w` produces `L_0` with slots as
+  frontier waits (`sites` from `1`). `extend w L` allocates one environment block per distinct
+  logical frontier address in lexicographic order (`frontierAddrs`, `allocate`) and runs
+  `rewrite` to replace each frontier `wait_j^g{a}` by `wait_j^g · guard_g(body(a))` with fresh
+  wait sites; `unfold w n` iterates `extend`.
+* **Execution and simulation (`Qif/While/Clock.lean`, `Qif/While/Sim.lean`).** `sweep L` emits
+  rule (8): data gates under `p₀ = 1 ∧ g`, waits as `SWAP(p₀, p_j)` under `g` alone. `CSim.run`
+  runs the sparse `ℚ(ζ₈)` simulator round by round, measuring `p₀` (`CSim.test`), preparing
+  new `α` blocks (`prepAlphas`), and computing exact halting probabilities, pending mass and
+  reduced output states (plus `--measure-sites` for the destructive site-measurement check).
+* **CLI (`Cli.lean`, `Qif/While/Emit.lean`).** `qifc --rounds R` emits `qasm3` (adaptive
+  OpenQASM 3 with `halt_r = measure p[0];` and `if (halted == 0) { ... }`), `flat`, `viz`, `svg`,
+  `stats`, `ir`, and `sim` (`--input SPEC`, `--measure-sites`).
+* **Formal verification (`QifProof/While/*`).**
+  * `GradedLoop.lean`: graded series `whileLoop B D`, `whileLoop_fixpoint`, `whileLoop_unique`,
+    `telescoping_eq`, `telescoping_le`.
+  * `Clock.lean`: one-hot subspace `InOneHot`, unitarity (`ctrlGate_unitary`, `waitGate_unitary`),
+    `ClockInstr.swapClock_recurrence`, `aAfter_eq_transferPoly`, `roundReturned_eq_transferPoly`.
+  * `Unfold.lean`: `UnfoldTree`, `IsExpansion`, `earliest_arrival`, `unfolding_preservation`.
+  * `Progress.lean`: `measurement_completeness`, `trace_haltReturn_add_contState`,
+    `detStep_deterministic`, `scan_reaches_measureP0`, `while_operational_progress`,
+    `zero_halting_still_progresses`.
+  * `Adequacy.lean`: `expandTreeAux_isExpansion`, `marked_dilation_channel`,
+    `loopChain_roundChannel_eq_whileLoop`, `returnLe_eq_gradedSum`,
+    `returnLe_monotone_loewner`, `returnInf_leastFixpoint`.
+  * `Bridge.lean`: `unfold_sites_bound`, `unfold_sites_nodup`, `unfoldToClockInstrs_distinctSites`,
+    `unfoldToClockInstrs_roundReturned_eq_transferPoly`, `unfoldToClockInstrs_marked_dilation`,
+    `compileStep_pipeline`, `compileWhile_root_pipeline`.
+  * `CheckWhileClock.lean`: all 4 benchmark families (`switch`, `two`, `nested`, `mixed`)
+    kernel-checked through round 8 (`255/256`, `85/128`, `255/512 < 85/128`, etc.).
+  * `QifProof/Test/While.lean`: surface-to-clock pipeline (`elabProgram → compileWhile → unfold →
+    CSim`) kernel-checked on `while_switch`, `while_coin`, `while_two`, `while_nested`, and
+    `examples/bad/while_*.qif`.
 
 ## 8. Module map
 
@@ -287,19 +291,21 @@ Source: `while-progress.tex` pp. 6–16, `while-progress.ja.md` §§2–5, check
 | `Qif/Circuit/{Gate,Basic,Ports,Route,Lower}.lean`, `Qif/Circuit.lean` | forward gates, structured `Circuit`, flat lowering |
 | `Qif/Machine/{Circ,Prep,Data,Rules,Stack}.lean` | machine IR, preparation, data, rules, stack machine |
 | `Qif/Compiler.lean` | `compileQ`, `arrange`, `Compiled`, `pipeline`, `pipelineQ`, `Program` |
+| `Qif/While/{Template,Clock,Sim,Emit}.lean`, `Qif/While.lean` | `while` template compiler, lazy unfolding, SWAP clock, sparse simulator, emitters |
 | `Qif/{Qasm,Viz,Sim,Simulate,Channel,ParamNames}.lean`, `Qif/Frontend/*` | back ends and front end |
 | `QifProof/Semantics/*` | tensor semantics, CPM, dilation adequacy, simplifier soundness |
 | `QifProof/Circuit/*`, `QifProof/Linear/*`, `QifProof/Algebra/*` | circuit semantics and lowering proof |
 | `QifProof/Machine/{Bits,Circ,Witness,Spec,Exec,Good,PrepSem}.lean` | machine meta-theory |
 | `QifProof/Machine/{SoundEval,SoundAp,SoundPlan,SoundInvoke}.lean` | per-rule soundness |
-| `QifProof/Machine/{Bridge,LowerOk,Root,DaggerFree}.lean` | headline theorems |
-| `QifProof/Test/*`, `QifProof/Audit.lean` | kernel-checked tests and the axiom audit |
+| `QifProof/Machine/{Bridge,LowerOk,Root,DaggerFree}.lean` | finite headline theorems |
+| `QifProof/While/{GradedLoop,Clock,Unfold,Progress,Adequacy,Bridge,CheckWhileClock}.lean` | `while` semantics, clock algebra, unfolding, progress, adequacy, bridge, benchmark checks |
+| `QifProof/Test/*`, `QifProof/Audit.lean` | kernel-checked tests (finite + `While.lean`) and the axiom audit |
 
 ## 9. Risk register
 
 | Risk | Mitigation |
 |---|---|
-| Kernel evaluation of the machine in tests becomes slow | tests use fuel `100000` and small examples; the termination theorem makes fuel only an execution budget |
-| Phase 2 private sorts change the width arithmetic | count vectors are introduced behind the existing `Nat` widths as a sortwise product; Phase 1 proofs are reused per sort |
-| Phase 3 needs formal power series of matrices | keep coefficients as finite lists indexed by round; no analysis is needed for `Return_{≤n}` |
+| Kernel evaluation of the machine in tests becomes slow | tests bundle per-program elaboration/compilation (`observeSwitch`, `observeSimple`, `observeTwo`) and use `decide +kernel`; termination theorem makes fuel only an execution budget |
+| Horizon truncation in emitted OpenQASM 3 for `while` | `--rounds R` prints exact horizon and `CSim` prints exact remaining pending mass; `zero_halting_still_progresses` proves unconditional progress |
+| Whole-language `while` adequacy beyond constant-step loop chains | clock algebra, unfolding preservation, marked dilation, progress and loop-chain adequacy are proved in Lean (`QifProof/While/`); full-language adequacy is proved on paper in `docs/while-progress.tex` |
 | Fuel exhaustion in the executable on large programs | `compileQ` reports an explicit error; `Options.fuel` is configurable |

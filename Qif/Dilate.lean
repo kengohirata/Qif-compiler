@@ -1,4 +1,4 @@
-import Qif.Syntax
+import Qif.Circuit.Ports
 
 /-!
 # Syntactic dilation (QC-QC arXiv paper; `docs/architecture-plan.md` §8.3)
@@ -145,6 +145,24 @@ def measBody : Term .q [Q, sink] (.arr Q Q) :=
 def ketBody (b : Bool) : Term .q [Q] Q :=
   if b then .var Q rfl else .app (.right .nil) (.gate .x) (.var Q rfl)
 
+/-- The state types a loop slot can regroup into a register: `X♯` normalises to `qreg |X♯|`
+(no `◁`, no `⊸`).  Every type built from `I`, `Bool`, `qreg k` and `⊗` qualifies. -/
+def slotShape (X : Ty) : Prop := X.eraseBit.norm = .qreg X.eraseBit.pos ∧ X.eraseBit.qfo = true
+
+instance (X : Ty) : Decidable (slotShape X) := inferInstanceAs (Decidable (_ ∧ _))
+
+/-- **The opaque slot** `V_i : X♯ ⊸ X♯` of a loop instance (`docs/while-progress.tex` p. 4):
+the gate symbol `call i w` on the `w = |X♯|` qubits of the state, between the register
+regroupings `X♯ ≅ qreg w`.  For a state type outside `slotShape` (one containing `◁`) the slot
+is the identity; the `while` compiler rejects such states before it gets here. -/
+def slotQ (i : Nat) (X : Ty) : Term .q [] (.arr X.eraseBit X.eraseBit) :=
+  if h : slotShape X then
+    .lam (.app' (.cast (.qreg X.eraseBit.pos) X.eraseBit h.1.symm rfl h.2)
+      (.app' (.gate (.call i X.eraseBit.pos))
+        (.app' (.cast X.eraseBit (.qreg X.eraseBit.pos) h.1 h.2 rfl)
+          (.var X.eraseBit (Ty.quantum_eraseBit X)))))
+  else .lam (.var X.eraseBit (Ty.quantum_eraseBit X))
+
 end Dilate
 
 open Dilate in
@@ -179,6 +197,7 @@ def dilateM : {m : Mode} → {Γ : Ctx} → {a : Ty} → Term m Γ a → m = .c 
   | _, _, _, .cif hfo s c t e, rfl =>
     let dc := dilateM c rfl; let d₀ := dilateM t rfl; let d₁ := dilateM e rfl
     ⟨_, _, cifBody hfo s dc.body d₀.body d₁.body⟩
+  | _, _, _, .cwhile (X := X) i _ _, rfl => ⟨0, 0, slotQ i X⟩
 
 /-- Syntactic dilation (total). -/
 def dilate {Γ : Ctx} {a : Ty} (t : Term .c Γ a) : Dilated Γ a := dilateM t rfl

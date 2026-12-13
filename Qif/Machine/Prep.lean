@@ -28,7 +28,7 @@ def Term.injFree : {m : Mode} → {Γ : Ctx} → {a : Ty} → Term m Γ a → Bo
   | _, _, _, .bconst _ | _, _, _, .ket _ => true
   | _, _, _, .exch _ t | _, _, _, .lam t | _, _, _, .awaitQ _ t | _, _, _, .expose _ t
   | _, _, _, .assocL t | _, _, _, .assocR t | _, _, _, .interch t | _, _, _, .embed _ _ t
-  | _, _, _, .glob _ t => t.injFree
+  | _, _, _, .glob _ t | _, _, _, .cwhile _ _ t => t.injFree
   | _, _, _, .app _ t u | _, _, _, .pair _ t u | _, _, _, .letUnit _ t u
   | _, _, _, .letPair _ t u | _, _, _, .seq _ t u => t.injFree && u.injFree
   | _, _, _, .letSeq _ _ t u v | _, _, _, .mux _ t u v | _, _, _, .cif _ _ t u v =>
@@ -158,7 +158,7 @@ def Term.zctx : {m : Mode} → {Γ : Ctx} → {A : Ty} → Term m Γ A → Ctx
   | _, _, _, .letSeq _ _ t u v => t.zctx ++ (u.zctx ++ v.zctx)
   | _, _, _, .mux _ c t _ => c.zctx ++ t.zctx
   | _, _, _, .embed .. | _, _, _, .meas | _, _, _, .bconst _ | _, _, _, .ket _ | _, _, _, .cif ..
-  | _, _, _, .glob .. => []
+  | _, _, _, .glob .. | _, _, _, .cwhile .. => []
 
 theorem Term.zctx_Q : {m : Mode} → {Γ : Ctx} → {A : Ty} → (t : Term m Γ A) →
     ∀ a ∈ t.zctx, a = Q
@@ -166,7 +166,7 @@ theorem Term.zctx_Q : {m : Mode} → {Γ : Ctx} → {A : Ty} → (t : Term m Γ 
   | _, _, _, .var .., _, h | _, _, _, .unit, _, h | _, _, _, .gate _, _, h
   | _, _, _, .cast .., _, h | _, _, _, .embed .., _, h | _, _, _, .meas, _, h
   | _, _, _, .bconst _, _, h | _, _, _, .ket _, _, h | _, _, _, .cif .., _, h
-  | _, _, _, .glob .., _, h => by simp [zctx] at h
+  | _, _, _, .glob .., _, h | _, _, _, .cwhile .., _, h => by simp [zctx] at h
   | _, _, _, .exch _ t, a, h | _, _, _, .lam t, a, h | _, _, _, .awaitQ _ t, a, h
   | _, _, _, .expose _ t, a, h | _, _, _, .assocL t, a, h | _, _, _, .assocR t, a, h
   | _, _, _, .interch t, a, h => zctx_Q t a h
@@ -285,6 +285,7 @@ def Term.prep : {m : Mode} → {Γ : Ctx} → {A : Ty} → (t : Term m Γ A) →
   | _, _, _, .ket b => .ket b
   | _, _, _, .cif h s c t e => (Term.cif h s c t e).castCtx (List.append_nil _).symm
   | _, _, _, .glob n b => .glob n b
+  | _, _, _, .cwhile i h b => .cwhile i h b
 
 theorem Term.injFree_castCtx {m : Mode} {Γ Γ' : Ctx} {a : Ty} (h : Γ = Γ') (t : Term m Γ a) :
     (t.castCtx h).injFree = t.injFree := by
@@ -326,5 +327,6 @@ theorem Term.injFree_prep {Γ : Ctx} {A : Ty} (t : Term .q Γ A) : t.prep.injFre
   | ket _ => cases hm
   | cif _ _ _ _ _ _ _ _ => cases hm
   | glob _ _ _ => cases hm
+  | cwhile _ _ _ _ => cases hm
 
 end Qif

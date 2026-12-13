@@ -115,6 +115,9 @@ def Gate.mat : (g : Gate) → Mat K g.ports g.ports
   | .cz => Mat.diag czPhase
   | .swap => Mat.ofFun swapPerm
   | .ccx => Mat.ofFun ccxPerm
+  -- an unexpanded loop slot: the identity in the standard interpretation (the `while`
+  -- semantics never reads it; it substitutes the loop body, `QifProof/While`)
+  | .call _ k => Mat.id (qs k)
 
 theorem star_ω_mul_ω' : star (ω : K) * ω = 1 := star_ω_mul_ω
 theorem ω_mul_star_ω' : (ω : K) * star ω = 1 := ω_mul_star_ω
@@ -160,6 +163,7 @@ theorem Gate.unitary (g : Gate) : (g.mat (K := K)).Unitary := by
     split <;> simp
   | swap => exact Mat.Unitary.ofFun swapPerm swapPerm swapPerm_invol swapPerm_invol
   | ccx => exact Mat.Unitary.ofFun ccxPerm ccxPerm ccxPerm_invol ccxPerm_invol
+  | call _ _ => exact Mat.Unitary.id
 
 end
 

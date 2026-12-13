@@ -68,7 +68,7 @@ def identStr (x : Ident) : String := String.ofList (x.map Char.ofNat)
 /-- Reserved words. -/
 inductive Kw where
   | def_ | let_ | in_ | if_ | then_ | else_ | qif | embed | meas | true_ | false_ | fun_
-  | await | expose | assocL | assocR | interch | inj
+  | await | expose | assocL | assocR | interch | inj | while_
   deriving DecidableEq, Repr
 
 /-- The spelling of a keyword. -/
@@ -77,6 +77,7 @@ def Kw.spelling : Kw → String
   | .else_ => "else" | .qif => "qif" | .embed => "embed" | .meas => "meas" | .true_ => "true"
   | .false_ => "false" | .fun_ => "fun" | .await => "await" | .expose => "expose"
   | .assocL => "assocL" | .assocR => "assocR" | .interch => "interch" | .inj => "inj"
+  | .while_ => "while"
 
 /-- Keyword table, as code points (checked against `Kw.spelling` by `#guard` below). -/
 def keywords : List (Ident × Kw) :=
@@ -97,7 +98,8 @@ def keywords : List (Ident × Kw) :=
    ([97, 115, 115, 111, 99, 76], .assocL),          -- assocL
    ([97, 115, 115, 111, 99, 82], .assocR),          -- assocR
    ([105, 110, 116, 101, 114, 99, 104], .interch),  -- interch
-   ([105, 110, 106], .inj)]                         -- inj
+   ([105, 110, 106], .inj),                         -- inj
+   ([119, 104, 105, 108, 101], .while_)]            -- while
 
 #guard keywords.all fun e => e.1 == e.2.spelling.toList.map Char.toNat
 
@@ -212,13 +214,16 @@ inductive STerm where
   | embed (t : STerm) (pos : Pos)
   | post (op : PostOp) (t : STerm) (pos : Pos)
   | annot (t : STerm) (ty : STy) (pos : Pos)
+  /-- Measured iteration `while x => S` / `while (x : X) => S` (`docs/while-progress.tex`
+  rule (1)): `S : Bool ⊗ X`; `false` exits with the state, `true` runs `S` again. -/
+  | whileL (p : Pat) (body : STerm) (pos : Pos)
   deriving Repr, Inhabited
 
 /-- Position of a surface term. -/
 def STerm.pos : STerm → Pos
   | .var _ p | .unit p | .bconst _ p | .ket _ p | .meas p | .inj _ _ p | .lam _ _ p
   | .app _ _ p | .pair _ _ p | .seq _ _ p | .letIn _ _ _ p | .letSeq _ _ _ _ _ _ p
-  | .cif _ _ _ p | .qif _ _ _ p | .embed _ p | .post _ _ p | .annot _ _ p => p
+  | .cif _ _ _ p | .qif _ _ _ p | .embed _ p | .post _ _ p | .annot _ _ p | .whileL _ _ p => p
 
 /-- `def name (: type)? = body`. -/
 structure SDef where
@@ -241,6 +246,7 @@ inductive ErrKind where
   | parseError | unboundVar | linearUnused | linearDuplicate | branchResourceMismatch
   | prematureAwait | boolInQMode | measInQMode | globalInQMode | qOnlyInCMode | higherOrderCif
   | seqBinderMisuse | typeMismatch | ambiguousType | dialectError | duplicateDef | noMain
+  | higherOrderWhile | whileInQMode | whileCapture
   | internal
   deriving DecidableEq, Repr
 
@@ -263,6 +269,9 @@ def ErrKind.name : ErrKind → String
   | .dialectError => "DialectError"
   | .duplicateDef => "DuplicateDef"
   | .noMain => "NoMain"
+  | .higherOrderWhile => "HigherOrderWhile"
+  | .whileInQMode => "WhileInQMode"
+  | .whileCapture => "WhileCapture"
   | .internal => "InternalError"
 
 /-- A frontend error: kind, position and an explanation. -/

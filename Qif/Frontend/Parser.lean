@@ -19,6 +19,7 @@ term1   ::= ('λ' | '\' | 'fun') patatom+ ('.' | '=>') term1
           | 'let' letpat '=' term 'in' term1
           | 'if' term 'then' term 'else' term1                -- classical (C-mode)
           | 'qif' term 'then' term 'else' term1               -- quantum (Q-mode)
+          | 'while' patatom ('.' | '=>') term1                -- measured loop (C-mode)
           | postop term1                                      -- prefix form, e.g. 'await t'
           | atom+                                             -- application
 postop  ::= 'await' | 'expose' | 'assocL' | 'assocR' | 'interch'
@@ -245,6 +246,12 @@ def parseTerm1 : Nat → List PTok → Except FrontendError (STerm × List PTok)
       let ts ← expectKw .else_ ts
       let (e, ts) ← parseTerm1 f ts
       pure (.qif c t e p, ts)
+    | .kw .while_ => do
+      let (q, ts) ← parsePatAtom (f + 8) (advance ts)
+      let ts ← (if peekTok ts == .sym .dot || peekTok ts == .sym .darrow then .ok (advance ts)
+        else perr ts "'=>' after the state binder of while")
+      let (body, ts) ← parseTerm1 f ts
+      pure (.whileL q body p, ts)
     | tok =>
       match postOp? tok with
       | some op => do

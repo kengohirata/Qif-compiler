@@ -30,11 +30,14 @@ the flat semantics equals `Circuit.denote c` up to the qubit relabelling.
 
 namespace Qif
 
-/-- The qubit gates of the flat backend (in bijection with `Gate`). -/
+/-- The qubit gates of the flat backend (in bijection with `Gate`).  `call i k` is an
+unexpanded loop slot (`Gate.call`); it appears only in loop templates, which the `while` back
+end (`Qif/While/Clock.lean`) never emits as gates. -/
 inductive QGate where
   | x | y | z | h | s | sdg | t | tdg
   | cx | cz | swap
   | ccx
+  | call (id arity : Nat)
   deriving DecidableEq, Repr, Inhabited
 
 namespace QGate
@@ -53,12 +56,14 @@ def toGate : QGate → Gate
   | cz => .cz
   | swap => .swap
   | ccx => .ccx
+  | call i k => .call i k
 
 /-- Number of qubits the gate acts on. -/
 def arity : QGate → Nat
   | x | y | z | h | s | sdg | t | tdg => 1
   | cx | cz | swap => 2
   | ccx => 3
+  | call _ k => k
 
 /-- The flat gate of a structured gate. -/
 def ofGate : Gate → QGate
@@ -74,6 +79,7 @@ def ofGate : Gate → QGate
   | .cz => cz
   | .swap => swap
   | .ccx => ccx
+  | .call i k => call i k
 
 /-- The OpenQASM (`stdgates.inc` / `qelib1.inc`) name. -/
 def name : QGate → String
@@ -89,6 +95,12 @@ def name : QGate → String
   | cz => "cz"
   | swap => "swap"
   | ccx => "ccx"
+  | call i _ => s!"call{i}"
+
+/-- Is this an opaque loop slot? -/
+def isCall : QGate → Bool
+  | call .. => true
+  | _ => false
 
 theorem toGate_ports (g : QGate) : g.toGate.ports = List.replicate g.arity 2 := by
   cases g <;> rfl

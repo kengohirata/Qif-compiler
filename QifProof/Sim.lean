@@ -248,6 +248,18 @@ theorem gateAct_spec (g : Gate) (m : Nat) (hm : m < g.ports.prod) (a : K) (b : B
     rcases this with rfl | rfl | rfl | rfl <;> rcases fin2_cases i with rfl | rfl <;>
       rcases fin2_cases j with rfl | rfl <;>
       simp [gateAct, get, Gate.mat, Mat.diag, Mat.monomial, czPhase, Basis.flat, Basis.unflat]
+  | call _ k =>
+    show get [(m, a)] (Basis.flat b) =
+      (Mat.id (qs k) : Mat K _ _) b (Basis.unflat (qs k) ⟨m, hm⟩) * a
+    rw [get_single]
+    have h := unflat_eq_iff hm b
+    by_cases e : m = Basis.flat b
+    · have e1 : (Mat.id (qs k) : Mat K _ _) b (Basis.unflat (qs k) ⟨m, hm⟩) = 1 :=
+        ite_eq_left (h.mpr e).symm
+      rw [ite_eq_left e, e1]; simp
+    · have e0 : (Mat.id (qs k) : Mat K _ _) b (Basis.unflat (qs k) ⟨m, hm⟩) = 0 :=
+        ite_eq_right fun h' => e (h.mp h'.symm)
+      rw [ite_eq_right e, e0]; simp
 
 theorem gateAct_lt (g : Gate) (m : Nat) (hm : m < g.ports.prod) (a : K) :
     ∀ f ∈ gateAct g m a, f.1 < g.ports.prod := by
@@ -264,6 +276,9 @@ theorem gateAct_lt (g : Gate) (m : Nat) (hm : m < g.ports.prod) (a : K) :
     subst hf; simp at hm ⊢
     have := Nat.mod_lt (m % 2 + m / 4 * (m / 2 % 2)) (show 0 < 2 by decide)
     omega
+  | call _ _ =>
+    simp only [gateAct, List.mem_singleton] at hf
+    subst hf; exact hm
 
 
 end

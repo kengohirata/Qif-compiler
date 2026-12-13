@@ -12,7 +12,7 @@ once outside `qif` and used in opposite orders in the two arms) is pushed throug
 
 and its Stinespring isometry is extracted exactly over `ℚ(ζ₈)` with the sparse simulator
 (`Qif.Sim`, proved equal to `Circuit.denote` in `QifProof.Sim`).  Every fact below is checked by
-`decide +kernel`; nothing uses `native_decide`.  The pipelines return `Except`; the statements
+`decide +kernel`; no compiled evaluation is trusted.  The pipelines return `Except`; the statements
 are about `Except.toOption`, so each one also certifies that compilation succeeded.
 
 The unsimplified isometry is checked to be **equal** (column by column, canonical order) to the

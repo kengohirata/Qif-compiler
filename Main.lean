@@ -53,6 +53,36 @@ def regressions : IO Unit := do
   IO.println s!"regressions: {if ok && !bad then "all pass" else "FAILURE"} \
     ({Regression.cases.length} cases × 2 pipelines)"
 
+def whileSwitchSource : String :=
+  "def F : Q ⊸ Q =\n" ++
+  "  while (x : Q) =>\n" ++
+  "    if meas (H |0⟩) then (true ⊗ X x) else (false ⊗ x)\n\n" ++
+  "def main : Q ⊗ Q ⊸ Q ⊗ Q = λ(c ⊗ x).\n" ++
+  "  let f = F in\n" ++
+  "  embed {\n" ++
+  "    let h ◁ q =\n" ++
+  "      qif c then (λy. f (Z y)) else (λy. Z (f y))\n" ++
+  "    in (h x ◁ q)\n" ++
+  "    |> await\n" ++
+  "  }\n"
+
+/-- Exercise `while_switch` on `|+⟩ ⊗ |0⟩` through round 8 (coherent vs measured wait site). -/
+def whileSwitchSmoke : IO Unit := do
+  match Frontend.elabProgram none whileSwitchSource >>= (While.compileWhile ·) with
+  | .error e => IO.println s!"while SWITCH: FAILED: {e}"
+  | .ok w =>
+    let plus0 : List (Nat × QOmega) := [(0, CliffordT.invSqrt2), (2, CliffordT.invSqrt2)]
+    let r := While.CSim.run w 8 (While.CSim.initVec w plus0) none
+    let rm := While.CSim.run w 8 (While.CSim.initVec w plus0) (some 0)
+    let halted := (While.CSim.haltSums r).getLastD 0
+    let pending := While.CSim.pendingMass r
+    let plus8 := (While.CSim.plusSums w r 1).getLastD 0
+    let meas8 := (While.CSim.plusSums w rm 1).getLastD 0
+    let cond := QOmega.ofRat (1 / halted.a) * plus8
+    IO.println s!"while SWITCH (rounds 0..8): halted = {showProb halted}, pending = {showProb pending}, \
+      P(+ ≤ 8) = {showProb plus8}, P(+ | returned) = {showProb cond}, \
+      measured-sites P(+ ≤ 8) = {showProb meas8}"
+
 def main : IO Unit := do
   IO.println s!"mux + apply: {inputs [Q, Q] (.tensor Q Q)} -> {outputs [Q, Q] (.tensor Q Q)}"
   IO.println s!"environment sink: {inputs [sink] .one} -> {outputs [sink] .one}"
@@ -66,3 +96,4 @@ def main : IO Unit := do
   report "SWITCH dilate → compile" switchRaw
   report "SWITCH dilate → simplify → compile" switchSimp
   regressions
+  whileSwitchSmoke

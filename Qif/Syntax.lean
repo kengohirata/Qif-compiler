@@ -15,7 +15,10 @@ exchanging two variables of equal type is still observable.
   coherent control `mux`.
 * **C-mode** (`Mode.c`) adds the QC-QC arXiv paper's measurement, classical `Bool` (`bconst`), classical `cif`,
   environment basis states (`ket`), closed global instantiation (`glob`) and `embed` of
-  Q-terms.
+  Q-terms, and the measured loop `cwhile` of `docs/while-progress.tex` (rule (1):
+  `Γ; x : X ⊢_C S : Bool ⊗ X`, `X` first-order, gives `Γ; ∅ ⊢_C while(x. S) : X ⊸ X`).
+  A loop is C-only: a `while`-bound channel enters Q-mode as an ordinary linear variable, e.g.
+  `let f = while … in embed { qif c then … f … else … f … }`.
 -/
 
 namespace Qif
@@ -183,6 +186,7 @@ def Gate.ty : Gate → Ty
   | .x | .y | .z | .h | .s | .sdg | .t | .tdg => Q
   | .cx | .cz | .swap => .tensor Q Q
   | .ccx => .tensor Q (.tensor Q Q)
+  | .call _ k => .qreg k
 
 theorem Gate.qfo_ty (g : Gate) : g.ty.qfo = true := by cases g <;> rfl
 
@@ -249,6 +253,19 @@ inductive Term : Mode → Ctx → Ty → Type where
       Term .c Γ a
   /-- Instantiation of a closed global definition (carried inline). -/
   | glob (name : String) (body : Term .c [] a) : Term .c [] a
+  /-- **Measured iteration** `while(x. S) : X ⊸ X` (`docs/while-progress.tex` p. 2, rule (1)):
+  the step `S` runs on the persistent first-order state `x : X` and returns `Bool ⊗ X`;
+  `false` exits with the updated state, `true` feeds it to a fresh copy of `S`.  The body is
+  closed except for the state (globals are inlined `glob` nodes), so a repeated body cannot
+  capture an outer linear variable.
+
+  `slot` is a compiler annotation, not source syntax: the frontend writes `0`, and the `while`
+  back end (`Qif.While.Template`) renumbers the loops of a template so that distinct loop
+  instances get distinct slots.  The finite (one-layer) passes treat `cwhile` as the opaque slot
+  gate `Gate.call slot |X♯|` (`Qif.Dilate.slotQ`); its actual meaning, the least fixed point
+  `Σ_r B ∘ D^r`, is the graded semantics of `QifProof/While`. -/
+  | cwhile {X : Ty} (slot : Nat) (hfo : X.fo = true) (body : Term .c [X] (.tensor .bit X)) :
+      Term .c [] (.arr X X)
 
 namespace Term
 
@@ -283,9 +300,20 @@ abbrev inj' (k K : Nat) (h : k ≤ K := by decide) :
 def size {m : Mode} {Γ : Ctx} {a : Ty} : Term m Γ a → Nat
   | var .. | unit | gate _ | inj .. | cast .. | meas | bconst _ | ket _ => 1
   | exch _ t | lam t | awaitQ _ t | expose _ t | assocL t | assocR t | interch t | embed _ _ t
-  | glob _ t => t.size + 1
+  | glob _ t | cwhile _ _ t => t.size + 1
   | app _ t u | pair _ t u | letUnit _ t u | letPair _ t u | seq _ t u => t.size + u.size + 1
   | letSeq _ _ t u v | mux _ t u v | cif _ _ t u v => t.size + u.size + v.size + 1
+
+/-- `true` iff no measured `while` occurs (finite programs: the Phase 1 compiler applies). -/
+def whileFree {m : Mode} {Γ : Ctx} {a : Ty} : Term m Γ a → Bool
+  | var .. | unit | gate _ | inj .. | cast .. | meas | bconst _ | ket _ => true
+  | exch _ t | lam t | awaitQ _ t | expose _ t | assocL t | assocR t | interch t | embed _ _ t
+  | glob _ t => t.whileFree
+  | app _ t u | pair _ t u | letUnit _ t u | letPair _ t u | seq _ t u =>
+    t.whileFree && u.whileFree
+  | letSeq _ _ t u v | mux _ t u v | cif _ _ t u v =>
+    t.whileFree && u.whileFree && v.whileFree
+  | cwhile .. => false
 
 /-- Transport along an equality of contexts. -/
 def castCtx {m : Mode} {Γ Γ' : Ctx} {a : Ty} (h : Γ = Γ') (t : Term m Γ a) : Term m Γ' a := h ▸ t

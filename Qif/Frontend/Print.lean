@@ -41,6 +41,7 @@ def exchNames {α : Type} {Γ Δ : Ctx} : Exchange Γ Δ → List α → List α
 def gateName : Gate → String
   | .x => "X" | .y => "Y" | .z => "Z" | .h => "H" | .s => "S" | .sdg => "Sdg" | .t => "T"
   | .tdg => "Tdg" | .cx => "CX" | .cz => "CZ" | .swap => "SWAP" | .ccx => "CCX"
+  | .call i _ => s!"call{i}"
 
 /-- Render a derivation; `k` is the next fresh name index, `ns` the names of `Γ`. -/
 def renderTerm : {m : Mode} → {Γ : Ctx} → {a : Ty} → Nat → List String → Term m Γ a → String
@@ -93,6 +94,10 @@ def renderTerm : {m : Mode} → {Γ : Ctx} → {a : Ty} → Nat → List String 
     let r := splitNames s ns
     s!"(if {renderTerm k r.1 c} then {renderTerm k r.2 e} else {renderTerm k r.2 t})"
   | _, _, _, _, _, .glob name _ => name
+  | _, _, _, k, _, .cwhile (X := X) i _ body =>
+    let x := s!"x{k}"
+    let tag := if i = 0 then "while" else s!"while#{i}"
+    s!"({tag} ({x} : {renderTy X}) => {renderTerm (k + 1) [x] body})"
 
 /-- Render a closed (or open, with given names) derivation. -/
 def termToString {m : Mode} {Γ : Ctx} {a : Ty} (t : Term m Γ a) (names : List String := []) :
@@ -110,6 +115,7 @@ def programToString (p : Program) : String :=
 def gateCode : Gate → List Nat
   | .x => [0] | .y => [1] | .z => [2] | .h => [3] | .s => [4] | .sdg => [5] | .t => [6]
   | .tdg => [7] | .cx => [8] | .cz => [9] | .swap => [10] | .ccx => [11]
+  | .call i k => [12, i, k]
 
 /-- Prefix code of a type. -/
 def tyCode : Ty → List Nat
@@ -167,6 +173,7 @@ def skel : {m : Mode} → {Γ : Ctx} → {a : Ty} → Term m Γ a → List Nat
   | _, _, _, .ket b => [22, if b then 1 else 0]
   | _, _, _, .cif _ s c t e => 23 :: (splitCode s ++ skel c ++ skel t ++ skel e)
   | _, _, _, .glob _ t => 24 :: skel t
+  | _, _, _, .cwhile (X := X) i _ t => 25 :: i :: (tyCode X ++ skel t)
 
 /-- The skeleton of the body of the first `embed` in preorder. -/
 def firstEmbedSkel? : {m : Mode} → {Γ : Ctx} → {a : Ty} → Term m Γ a → Option (List Nat)

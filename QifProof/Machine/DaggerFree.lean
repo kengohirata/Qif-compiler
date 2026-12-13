@@ -32,7 +32,7 @@ def Term.gates {m : Mode} {Γ : Ctx} {a : Ty} : Term m Γ a → List Gate
   | .gate g => [g]
   | .var .. | .unit | .inj .. | .cast .. | .meas | .bconst _ | .ket _ => []
   | .exch _ t | .lam t | .awaitQ _ t | .expose _ t | .assocL t | .assocR t | .interch t
-  | .embed _ _ t | .glob _ t => t.gates
+  | .embed _ _ t | .glob _ t | .cwhile _ _ t => t.gates
   | .app _ t u | .pair _ t u | .letUnit _ t u | .letPair _ t u | .seq _ t u => t.gates ++ u.gates
   | .letSeq _ _ t u v | .mux _ t u v | .cif _ _ t u v => t.gates ++ u.gates ++ v.gates
 
@@ -155,6 +155,7 @@ theorem gates_prep {m : Mode} {Γ : Ctx} {A : Ty} (t : Term m Γ A) : t.prep.gat
   | ket _ => rfl
   | cif _ _ _ _ _ _ _ _ => exact gates_castCtx _ _
   | glob _ _ _ => rfl
+  | cwhile _ _ _ _ => rfl
 
 /-! ## Data -/
 

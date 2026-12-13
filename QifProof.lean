@@ -36,4 +36,12 @@ import QifProof.Test.SwitchAdequacy
 import QifProof.Test.Lower
 import QifProof.Test.SeqProgress
 import QifProof.Test.Frontend
+import QifProof.While.GradedLoop
+import QifProof.While.Clock
+import QifProof.While.Unfold
+import QifProof.While.CheckWhileClock
+import QifProof.While.Progress
+import QifProof.While.Adequacy
+import QifProof.While.Bridge
+import QifProof.Test.While
 import QifProof.Audit

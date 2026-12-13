@@ -1,0 +1,490 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,amsmath,amssymb,amsthm,mathtools,booktabs}
+\usepackage[margin=24mm,top=24mm,bottom=23mm,headheight=15pt]{geometry}
+\usepackage{tikz,fancyhdr,xcolor}
+\usetikzlibrary{arrows.meta,calc}
+\definecolor{ink}{HTML}{142D47}
+\definecolor{blue}{HTML}{155979}
+\definecolor{green}{HTML}{006D66}
+\definecolor{paper}{HTML}{EEF6F7}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue,pdftitle={Extending syntactic dilations by circuit inversion}]{hyperref}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\sffamily\small\color{blue}QUANTUM CONTROL \quad / \quad Incremental dilation}
+\fancyhead[R]{\sffamily\small\color{blue}$\lambda^{\mathsf{qif}}$ \qquad Research note}
+\fancyfoot[L]{\sffamily\small\color{blue}Qif \quad / \quad Design decision \quad 13 December 2026}
+\fancyfoot[R]{\sffamily\small\color{blue}\thepage}
+\renewcommand{\headrulewidth}{.35pt}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt}
+\setlength{\abovedisplayskip}{7pt}\setlength{\belowdisplayskip}{7pt}
+\setlength{\abovedisplayshortskip}{4pt}\setlength{\belowdisplayshortskip}{4pt}
+\newcommand{\sect}[2]{\par{\color{green}\sffamily\bfseries\small #1}\par\vspace{0pt}{\color{ink}\sffamily\bfseries\LARGE #2}\par\vspace{4pt}}
+\newcommand{\hd}[1]{\par\smallskip{\color{blue}\bfseries\sffamily #1}\par\nopagebreak}
+\newcommand{\boxnote}[1]{\par\smallskip{\setlength{\fboxsep}{9pt}\noindent\colorbox{paper}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{#1}}}\par\smallskip}
+\newcommand{\arr}{\multimap}
+\newcommand{\seq}{\mathbin{\triangleleft}}
+\newcommand{\B}{\mathsf{Bool}}
+\newcommand{\iter}{\mathsf{while}}
+\newcommand{\ket}[1]{\lvert #1\rangle}
+\newcommand{\bra}[1]{\langle #1\rvert}
+\newcommand{\id}{\mathrm{id}}
+\newcommand{\Tr}{\operatorname{Tr}}
+\newcommand{\cp}{\mathrm{CP}}
+\newcommand{\F}{\mathbb Q(\zeta_8)}
+\newcommand{\K}{\mathbb K}
+\newcommand{\den}[1]{[\![#1]\!]}
+\newcommand{\qif}{\mathsf{qif}}
+\newcommand{\sq}{\preceq_{\cp}}
+\newcommand{\C}{\mathbb C}
+\newcommand{\Ad}{\operatorname{Ad}}
+\newcommand{\eps}{\varepsilon}
+\raggedbottom
+\begin{document}
+\newcommand{\fresh}{\mathsf{fresh}}
+\newcommand{\ok}{\mathsf{ok}}
+\newcommand{\cost}{\mathsf{cost}}
+\newcommand{\hole}{\mathord{\square}}
+\newcommand{\aux}{\mathsf{aux}}
+\newcommand{\cif}{\mathsf{if}}
+\newcommand{\mask}{\mathsf{mask}}
+\newcommand{\CPM}{\mathsf{CPM}}
+\newcommand{\old}{\mathsf{old}}
+\newcommand{\new}{\mathsf{new}}
+\newcommand{\ran}{\operatorname{ran}}
+\sect{01 \quad / \quad DESIGN DECISION}{Extending syntactic dilations by circuit inversion}
+Keep the syntactic dilation of the companion arXiv paper. Give a looping C program a sequence of
+finite, reversible circuits with a common convention for environment ports.
+Run the first circuit. If it has not finished, apply its inverse to the
+\emph{remaining} state, then run the deeper circuit. Only the original
+invocation receives a program input.
+
+\boxnote{\textbf{The design invariant.}
+Let $U_n$ be the entire reversible circuit at depth $n$ and $P_n$ the output
+projection selecting completion within budget $n$. After aligning wires, let
+$P=P_n\otimes I$ and $U=U_n\otimes I$. We enforce
+\[
+              P\le P_{n+1},\qquad P U_{n+1}=P U .
+\]
+The equation holds on \emph{all} input columns, including arbitrary auxiliary
+inputs. It implies that $T_n=U_{n+1}U^\dagger$ fixes the old successful
+subspace pointwise. The new circuit can therefore run on the pending part alone.}
+
+\hd{What is being proved}
+For a fully linked program from finite data to finite data, with the C-only
+rule on page 2, the machine has a fixed strategy. Each round generates a
+finite list of reversible gates and one binary measurement. Through round
+$n$ the returned CP map is the sum of the source contributions of costs
+$0,\ldots,n$. In the limit it is the least fixed point interpretation.
+All equations hold with an external reference. A computation can diverge.
+
+The proof uses the finite compiler's exact signed-port contraction property
+and a specified change to allocation at loop boundaries. It is a mathematical
+construction. The new allocation rule and theorems have not been formalised
+in Lean. The statements do not apply to independently optimised circuits
+whose auxiliary layouts and unitary extensions are unconstrained.
+
+\hd{Why this particular invariant}
+The earlier note \emph{Measured iteration under higher-order control}
+constructed a transition between two residual spaces by linear algebra.
+Here its gate list is obtained from syntax by composition and reversal.
+There is no Choi factorisation, matrix inversion, approximation or retry in
+the transition. The cost is that we retain the entire pending environment
+and may reverse and replay a large circuit. All uses of a channel must have
+known circuit descriptions.
+
+\hd{Reading order}
+Pages 2--3 define the source and the compiler. Pages 4--5 prove two separate
+properties of its finite outputs. Page 6 gives the machine and adequacy.
+Page 7 tests the proof with a SWITCH and a counterexample. Page 8 records
+the contract with the finite compiler.
+
+\newpage
+\sect{02 \quad / \quad SOURCE}{A mixed loop and an independent meaning}
+Keep Q unchanged. In C introduce a closed operator, with reusable acyclic
+globals $\Gamma$ and no free linear resources other than the state,
+\[
+ \frac{\Gamma\,;\,x:X\vdash_C S:\B\otimes X\qquad X:\mathsf{FO}}
+      {\Gamma\,;\,\varnothing\vdash_C \iter(x.S):X\arr X}.
+\]
+Apply it by ordinary application. First-order means no arrow in $X$.
+Each call makes a fresh instance of $S$. False exits with the updated state,
+true continues. A pre-test loop returns its current state unchanged on a
+false test. The step may contain nested loops and higher-order cuts.
+A C binding can supply the resulting channel to both arms of a Q conditional
+using the same linear variable.
+
+\hd{Bits and the guard}
+Keep the finite doubled-tensor C interpretation. Use the ordinary qubit
+$Q=(\C^2,\mathcal D(\C^2))$ for the erased bit in the pure dilation.
+Classical data at public ports are diagonal, with dephasing on encoding and
+readout where necessary. The internal classical case reads the two diagonal
+blocks and sums the corresponding alternatives. This suffices even if an
+internal identity wire on a bit is represented by the full qubit identity.
+No coproduct or infinite type is added to Q.
+
+Let $B$ and $D$ be the false and true diagonal blocks of the step. For
+first-order states these are CP maps and $B^*(I)+D^*(I)\le I$, with $^*$
+the trace dual. Define
+\[
+          W=\mu L.\,(B+L\circ D)=\sum_{r\ge0} B\circ D^r .
+\]
+The partial sums have effect bounded by $I-(D^m)^*(I)$ for $r<m$.
+Monotone convergence of bounded finite Choi matrices gives the fixed point.
+Induction on partial sums gives leastness.
+
+\hd{A cost semantics independent of circuits}
+Write $C_M(z)=\sum_{k\ge0} C_{M,k}z^k$ for the doubled tensor series.
+Finite leaves and embedded pure derivations have degree zero. Linear maps
+act coefficientwise, bilinear links use convolution, and classical case adds
+the two guard-block links with their selected arms. A Q conditional is formed
+coherently \emph{before} doubling. Its two arms do not give two C histories.
+Give every invocation of a loop step, including an exit, cost one. Then
+\[
+ W(z)=zB(z)+zW(z)D(z),\qquad
+ W_0=0,\quad W_{k+1}=B_k+\sum_{j=0}^k W_{k-j}D_j .
+\]
+The series counts all calls, including nested ones. For the linked program
+write $C_k=C_{M,k}$. The target for round $n$ is $\sum_{k\le n}C_k$,
+not the depth-$n$ approximation alone. Page 5 justifies boundedness and
+evaluation at one without assuming termination.
+
+\newpage
+\sect{03 \quad / \quad TRANSLATION}{Freeze the surrounding circuit before expanding}
+A \emph{template} is a finite C derivation with a distinct closed slot
+$\hole_i:X_i\arr X_i$ at each outermost loop operator. Its application to
+an argument is ordinary syntax. Keep a table of the bodies. There is one
+root template. The template for expanding slot $i$ by one level is
+\[
+ \lambda x.\ \mathsf{let}\ (b,y)=S_i[x]\ \mathsf{in}\
+             \cif\ b\ \mathsf{then}\ \hole_{i,\mathrm{next}}\,y\
+                       \mathsf{else}\ y .
+\]
+The next slot points to the same definition. Loops inside $S_i$ are also
+fresh slots. Copy globals by instance. There are no slots in an embedded
+Q derivation. A linear variable bound by C may occur in both Q arms.
+At depth zero a slot is the identity on data, marked as a cutoff in the
+compiler's table. At depth $n+1$ install its template with child depth $n$.
+
+\hd{A private pair of ports}
+Compile the local syntax by the QC-QC syntactic dilation with each slot initially a
+work-free identity gate. Fix the local $\alpha$ inputs, $\zeta$ sinks,
+classical control records, branch padding, and work layout once. In
+particular retain the sink receiving the control of every classical case.
+Each instantiated child is a reversible circuit
+\[
+       V:X^\sharp E_{\rm in}\longrightarrow X^\sharp E_{\rm out}.
+\]
+Here $E_{\rm in}$ contains all child preparations and work, $E_{\rm out}$
+all child sinks and output work. The data interfaces coincide. By unitarity
+the two private dimensions agree. Choose a fixed basis identification
+with a register $E$ and keep descendant pairs as separate factors.
+Initialise the input as prescribed by the child.
+
+Use $V$ as a finite gate macro with explicit private ports. At the slot feed
+the private input to the macro and send its private output to a reserved sink.
+Lift the pair through surrounding syntax. Parallel siblings leave it alone.
+At every enclosing classical case, if the slot is in one arm, route its pair
+by the identity in the other arm. A slot in the guard is used in evaluating
+the guard. An unused subtree passes every new pair straight through.
+
+\boxnote{\textbf{Allocation rule.} The new pair never enters the parent's
+balancing or work arithmetic. Install it \emph{after} fixing the local
+dilation. Keep old ports ordered and append new pairs, with fixed shuffles.
+Never balance the entire expanded source afresh.}
+
+The macro is an abbreviation for its gate list. It has no implicit work.
+At a first-order slot the data and private ports can be flattened into
+ordinary registers. The rule only extends the compiler's internal syntax.
+No source operation can access the private pairs.
+
+\hd{The two clauses in pure syntax}
+With private input $e:E$ and sink $d:E\arr I$, the selected occurrence
+and the unused pair have the following forms, suppressing exchanges.
+\[
+\begin{array}{ll}
+\text{installed on }x &
+  \mathsf{let}\ (y,e')=V(x,e)\ \mathsf{in}\
+  \mathsf{let}\ ()=d(e')\ \mathsf{in}\ y,\\[2pt]
+\text{bypassed beside }N &
+  \mathsf{let}\ ()=d(e)\ \mathsf{in}\ N.
+\end{array}
+\]
+Only the other arm of a \emph{classical} case needs this extra bypass.
+A use of a bound variable in a Q arm gets no separate private register.
+
+\newpage
+\sect{04 \quad / \quad THE CIRCUIT INVARIANT}{Agreement on the old successful rows}
+A row fixes the basis labels of all outputs, including work. Read the
+classical control records on that row by recursion through the C derivation.
+Compute a value in $\mathbb N\cup\{\infty\}$ as follows.
+\begin{itemize}\setlength\itemsep{1pt}
+\item A cutoff gives $\infty$. A loop-free leaf or embedded Q term gives zero.
+\item Ordinary structural nodes add the costs of their premises. At a
+classical case add the guard cost and the selected arm cost only.
+\item Entering an expanded loop adds one to the cost of its template.
+\end{itemize}
+Infinity is absorbing. The result is a function of environment outputs only.
+An inactive subtree is ignored, including any padding in its record positions.
+$P_n$ is the diagonal predicate that the result at depth $n$ is at most $n$.
+It includes the identity on the data output. It is defined even on rows that
+have zero amplitude on prepared inputs.
+
+\hd{Lemma 1. Stability under expansion}
+After alignment let $P=P_n\otimes I$ and $U=U_n\otimes I$ with identity
+on the new private registers. Then
+\[
+                     P\le P_{n+1},\qquad P U_{n+1}=P U .
+\]
+\emph{Proof.} A row accepted by $P_n$ traverses no cutoff. Extending its
+labels by arbitrary fresh outputs leaves its cost unchanged. This proves
+the inequality.
+
+For the equality, work with the exact signed tensors of the compiled
+templates, retaining every auxiliary index. More generally, fix the old
+control records read by a traversal that encounters no cutoff. The restricted
+tensor is unchanged by filling the cutoffs, apart from identity factors
+on fresh pairs. This is an induction on the finite expansion.
+A slot at cutoff has no such traversal. A fixed leaf is unchanged.
+Permutation, tensor and abstraction preserve the claim. A cut is a sum
+over internal program indices only, so the restriction passes through it
+term by term. This also covers a binding used in both arms of a pure
+$\qif$. Its consumer is one unchanged tensor.
+
+At a classical case, fixing its control sink to $b$ selects precisely arm
+$b$ of the pure controlled circuit. Apply induction to the guard and
+that arm. The other arm contributes the same local padding as before
+and identity on its new private pairs. An expanded loop applies the
+induction to its fixed template. Summing the disjoint accepted row
+restrictions proves the equality. \hfill$\square$
+
+In more detail, write $H$ for the dilated guard, $H_b$ for its $b$ output
+slice, $A_b$ for the installed arm, and $D_b$ for its fixed local padding.
+Up to fixed permutations, the control-sink slice of the case tensor is
+\[
+    \bra b_{\zeta_D}\,U_{\cif}
+       = H_b\otimes A_b\otimes D_b\otimes I_{E_{1-b}} .
+\]
+Here $E_{1-b}$ comprises private pairs of the inactive arm only.
+This formula is at the open case boundary, before the surrounding links.
+It holds with arbitrary values of local work indices and is the reason
+that an embedding under a higher-order link preserves row agreement.
+
+\boxnote{The proof uses the full contraction identity for reversible cuts,
+including arbitrary work inputs. It never slides an output projection
+through individual gates of a feedback macro. Page 8 explains this distinction.}
+
+\newpage
+\sect{05 \quad / \quad FINITE SOUNDNESS}{What the selected rows denote}
+Let $J_n$ append the prescribed input environment and work. Define
+$V_n=U_nJ_n$ and trace every output other than the returned data by
+$\Tr_{\aux}$. Public classical ports use the convention on page 2.
+
+\hd{Lemma 2. Marked syntactic dilation}
+For a linked program with data input and output,
+\[
+      \Tr_{\aux}\!\left(P_n V_n\rho V_n^\dagger P_n\right)
+                    =\sum_{k=0}^n C_k(\rho).
+\]
+\emph{Proof.} First keep only the rows of a given finite cost $k$.
+In the doubled tensor, tracing a record identifies its ket and bra labels.
+For a leaf this gives the finite dilation equation. At a cut the disjoint
+environment indices are external to the link, so their sums factor. Splitting
+the cost $k$ between the two premises gives exactly convolution. In a classical
+case the control sink forces the same $b$ on both sides. Inactive local
+padding has norm one, and the inactive private bypass has norm one on the
+prepared pair. Summing the remaining indices gives the guard block linked
+to the selected arm. No guard is read inside a pure Q term.
+
+At a cutoff there are no finite-cost rows, even though its reversible
+completion is identity. An expanded template adds one to the degree and
+gives the two links $z B(z)$ and $z W(z) D(z)$ with the child truncations.
+This proves the finite-tree statement by induction. A source contribution
+of cost $k\le n$ enters at most $n$ templates along any path, so it is
+present in full at depth $n$. Conversely every accepted row belongs to
+such a contribution. Summing the costs gives the equation. \hfill$\square$
+
+\hd{Convergence without an infinite pure type}
+The coefficients are CP, and Lemma 2 bounds every partial sum by a channel
+in CP order, namely the unprojected finite completion. Hence their Choi
+traces are summable. For open doubled tensors the same bound follows by
+orienting all ports, preparing and tracing the auxiliaries of the finite
+completion. The resulting channel has Choi trace equal to the fixed
+oriented input dimension. Moving indices back only permutes the underlying
+Kraus tensor entries and preserves their squared norm.
+
+Finite-dimensional tensor links are continuous. Positive Choi series
+converge absolutely entrywise, so the convolution and case rules evaluate
+at one. The loop series enumerates all finite lists of continuing steps
+followed by one exit. Its sum is the least fixed point on page 2, also for
+nested loops by structural induction. Thus $\sum_k C_k=\den M$.
+
+\boxnote{Lemma 2 concerns prepared inputs and a partial trace. Lemma 1
+concerns unitaries on their full spaces. A proof of the former alone
+cannot justify reversing a circuit after a measurement.}
+
+\newpage
+\sect{06 \quad / \quad OPERATIONAL SEMANTICS}{One live state and a fixed next circuit}
+The controller carries the template tree, depth $n$, the gate list $U_n$
+and the pending quantum registers. Initialise by compiling depth zero,
+preparing $J_0$, applying $U_0$, and testing $P_0$. At each test use the
+two projectors $\{P_n,I-P_n\}$ with the corresponding L\"uders update.
+Compute the predicate reversibly into a flag, measure that flag and undo
+the predicate computation, including scratch. Never read the full record.
+
+\hd{Transition rule}
+On success, return the data and discard the rest. On pending, keep all
+outputs. Expand the current cutoffs by one layer in syntax order, compile
+with the layout on page 3, and prepare the fresh registers in $\ket{a}$.
+With the alignments of Lemma 1, emit
+\[
+        \boxed{\quad T_n=U_{n+1}(U_n^\dagger\otimes I_{\fresh})\quad}
+        \qquad\text{then test }P_{n+1}.
+\]
+Time order is inverse first. No operation requests another copy of the
+input. The state just after the inverse generally differs from that input.
+
+\hd{Theorem. Progress and adequacy}
+Every reachable nonfinal configuration has a prescribed next instruction
+or a prescribed complete measurement. After the test at depth $n$, the
+subchannel already returned is $\sum_{k\le n}C_k$. The pending branch
+has the single unnormalised operator $R_n=(I-P_n)V_n$.
+
+\emph{Proof.} Depth zero follows from Lemma 2. Write $V=V_{n+1}$,
+$P=P_n\otimes I$ and $Q=P_{n+1}$. By Lemma 1, $PT_n=P$, hence
+$T_nP=P$ by unitarity. Since initialisations extend by tensoring with
+$\ket a$, the transition on the pending state satisfies
+\[
+ T_n\big(R_n v\otimes\ket a\big)=(I-P)Vv,\qquad
+ \begin{cases}
+ Q(I-P)V=(Q-P)V,\\
+ (I-Q)(I-P)V=(I-Q)V .
+ \end{cases}
+\]
+The old part $PV$ has the previous successful map after tracing the fresh
+registers. The two successful sectors $P$ and $Q-P$ have orthogonal
+environment support, so their cross terms vanish under partial trace.
+Lemma 2 now identifies the new contribution as $C_{n+1}$. This proves
+the invariant, also tensored with any reference. Each expansion has finite
+syntax, the finite compiler terminates, and the tests are total. \hfill$\square$
+
+For a density matrix $\rho$, the eventual nonreturn probability is
+$1-\Tr(\den M(\rho))$. Progress does not entail almost-sure termination.
+All gate lists are finite per round. Memory and total running time may grow
+without bound.
+
+\hd{What the inverse actually does}
+On the enlarged input, put $D_n=U^\dagger P U$. Lemma 1 gives
+$D_n=U_{n+1}^\dagger P U_{n+1}\le U_{n+1}^\dagger Q U_{n+1}$.
+After the inverse the pending input is projected by $I-D_n$.
+Successive tests therefore ask an increasing sequence of compatible
+questions about the joint input and auxiliary system. Tracing out the
+auxiliaries before the inverse would invalidate this argument.
+
+\newpage
+\sect{07 \quad / \quad TWO TESTS}{Interference and the choice of unitary extension}
+\hd{A SWITCH with an unbounded stopping time}
+Let $f$ flip a fresh fair coin at each step. On zero it exits, on one
+it applies $X$ and continues. Let $g=Z$. In the SWITCH, control zero gives
+$g f$ and control one gives $f g$. There is one shared coin register per
+logical call, across the two orders.
+
+A minimal finite circuit uses one environment qubit for each coin. Its
+Hadamard prepares the coin and its final wire is the classical case record.
+Write $p_b=\ket b\bra b$, $L_0=I$ on the target. At depth $n+1$ use
+\[
+ L_{n+1}=(p_0\otimes I+p_1\otimes L_n)
+          (p_0\otimes I+p_1\otimes I_{2^n}\otimes X)
+          (H\otimes I).
+\]
+Unused coins pass unchanged. With $G_n=I_{2^n}\otimes Z$ the linked circuit is
+$U_n=p_0\otimes G_nL_n+p_1\otimes L_nG_n$.
+The pending predicate is that all $n$ coins are one. On any old output
+string containing a zero, a new coin is bypassed in both orders, even
+for arbitrary coin inputs. This is Lemma 1 directly. The displayed circuit
+is a compact realisation of this instrument. A literal measurement dilation
+may keep an additional copy of the coin.
+
+As a check, for $n=1,2,3$ I compared the matrices exactly over
+$\mathbb Q(\sqrt{2})$, moving the last coin behind the target for alignment.
+In each case $PU_{n+1}=PU$, $T_nP=P$ and
+$T_n(I-P)U=(I-P)U_{n+1}$ on the whole space.
+These are checks of the example, separate from the inductive proof.
+
+For $r$ continuations before exit the Kraus operator on control and target is
+\[
+  2^{-(r+1)/2}(p_0\otimes ZX^r+p_1\otimes X^rZ).
+\]
+Thus on $\ket+$ the probability of obtaining $+$ is
+$\sum_{j\ge0}2^{-(2j+1)}=2/3$. Recording which order executed would give
+$1/2$. The controller tests only the completion predicate.
+
+\hd{Why equality on prepared states fails}
+On a flag initially zero and a data qubit, take
+\[
+ U=H\otimes I,\qquad
+ V=(p_0\otimes I+p_1\otimes Z)(HZ\otimes I),\qquad P=p_0\otimes I .
+\]
+Both send $\ket{0}\otimes v$ to the same successful component $\ket{0}\otimes v/\sqrt2$.
+Suppose the next test accepts both sectors. Its new component should be
+$\ket{1}\otimes Zv/\sqrt2$. But $VU^\dagger=(p_0\otimes I+p_1\otimes Z)(X\otimes I)$
+sends the actual pending state $\ket{1}\otimes v/\sqrt2$ to $\ket{0}\otimes v/\sqrt2$.
+Even the data can be wrong. The hypothesis $PV=PU$ fails on flag input one.
+
+\boxnote{A change invisible to the finite channel can invalidate a later
+inverse. Here $V$ and $(p_0\otimes I+p_1\otimes Z)U$ even agree on
+every prepared input. Only the latter satisfies Lemma 1.}
+
+\newpage
+\sect{08 \quad / \quad PROOF INTERFACE}{How the finite compiler enters the proof}
+\hd{Finite fact used at a cut}
+For the raw signed-port machine, a legal closure of a unitary
+$D:L\otimes W\to K\otimes W$ implements
+$\sum_i (I\otimes\bra i)D(I\otimes\ket i)$ tensored with the identity on
+borrowed wires. This holds on the whole input space. Apply the result
+once per negative port. It lets Lemma 1 reason about an index sum even
+though a concrete gate list contains both $D$ and $D^\dagger$.
+
+\hd{Why the template extension is legitimate}
+A private pair is an extra positive input and an extra output sink in the
+pure context. At a slot the gate $V$ of page 3 acts on first-order data
+and that input. Its extra output is routed to the sink. For the finite
+causality proof this is an ordinary unitary on a first-order register.
+Equivalently, preparing any private state and discarding the private
+output gives a channel on the loop state. With several private inputs,
+product density matrices span the Hermitian space, so linear normalisation
+tests extend to arbitrary joint inputs. Bypassing a pair is just routing.
+
+The slot has the same program type after insertion. Adding the external
+ports does not change the types of surrounding cuts. The gate's entire
+private work is explicit. The local routing and any extra first-order
+connections introduce no negative feedback leaves. Thus the old local
+work dimensions, controlled-arm padding and borrowed registers can be
+kept fixed. Treat the private pair as one register, or as named factors
+with the same basis order at both ends. No regrouping may permute old
+records when a descendant is added.
+
+\hd{Where to attach the proofs in Qif}
+{\small
+\begin{tabular}{@{}p{.32\linewidth}p{.64\linewidth}@{}}
+\toprule
+Existing component & Extension to establish in Lean\\
+\midrule
+\texttt{Qif/Dilate.lean} & Freeze local auxiliary layouts. Keep the case control
+sink and lift private pairs separately.\\[3pt]
+\texttt{QifProof/Causal/} & Admit a typed finite unitary macro. Reuse
+legality of cuts and full-space contraction, with explicit wire alignment.\\[3pt]
+\texttt{QifProof/Semantics/} & Refine finite adequacy by a cost predicate on
+sink labels. Prove the cutoff and selected-arm clauses.\\[3pt]
+\texttt{Qif/Machine.lean} & Keep the finite compiler as a subroutine.
+Add the outer measurement protocol and prove the residual invariant.\\
+\bottomrule
+\end{tabular}}
+
+\hd{Scope}
+The reference strategy disables cross-template simplification. It does not
+give a one-use implementation for unknown oracles, a bounded-space machine,
+or a purely local rewrite for every higher-order context. It permits global
+circuit reversal while generating all gates from finite syntax. The qubit
+backend applies on its supported dimensions. General finite dimensions
+use the reversible qudit circuit IR.
+\end{document}

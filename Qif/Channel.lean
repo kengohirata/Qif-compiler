@@ -32,7 +32,7 @@ normalisation (no closure ancilla is ever allocated); `simplify` removes the hig
 def Term.negCuts {m : Mode} {Γ : Ctx} {a : Ty} : Term m Γ a → Nat
   | .var .. | .unit | .gate _ | .inj .. | .cast .. | .meas | .bconst _ | .ket _ => 0
   | .exch _ t | .lam t | .awaitQ _ t | .expose _ t | .assocL t | .assocR t | .interch t
-  | .embed _ _ t | .glob _ t => t.negCuts
+  | .embed _ _ t | .glob _ t | .cwhile _ _ t => t.negCuts
   | .pair _ t u | .seq _ t u | .letUnit _ t u => t.negCuts + u.negCuts
   | .mux _ c t e | .cif _ _ c t e => c.negCuts + t.negCuts + e.negCuts
   | .app (a := A) _ f x => f.negCuts + x.negCuts + A.neg

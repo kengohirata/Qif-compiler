@@ -309,7 +309,7 @@ def isMux {m : Mode} {Γ : Ctx} {a : Ty} : Term m Γ a → Bool
 def redexes {m : Mode} {Γ : Ctx} {a : Ty} : Term m Γ a → Nat
   | .var .. | .unit | .gate _ | .inj .. | .cast .. | .meas | .bconst _ | .ket _ => 0
   | .exch _ t | .lam t | .awaitQ _ t | .expose _ t | .assocL t | .assocR t | .interch t
-  | .embed _ _ t | .glob _ t => t.redexes
+  | .embed _ _ t | .glob _ t | .cwhile _ _ t => t.redexes
   | .app _ f x => f.redexes + x.redexes + (if f.isLam then 1 else 0)
   | .letPair _ t u => t.redexes + u.redexes + (if t.isPair then 1 else 0)
   | .letSeq _ _ t u v => t.redexes + u.redexes + v.redexes + (if t.isMux then 1 else 0)

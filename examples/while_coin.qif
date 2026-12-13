@@ -1,0 +1,15 @@
+-- A single measured loop F : Q ⊸ Q (docs/while-progress.tex, rule (1)):
+--
+--   Γ ; x : X ⊢_C S : Bool ⊗ X     X first-order
+--   ------------------------------------------
+--   Γ ; ∅ ⊢_C while (x : X) => S : X ⊸ X
+--
+-- `false ⊗ y` exits with the state y, `true ⊗ y` runs the step again on y.
+-- Here the step flips a fair coin and applies X on true, so the loop halts in round k ≥ 1
+-- with probability 2^(-k), and on |0⟩ returns 2/3 |0⟩⟨0| + 1/3 |1⟩⟨1| in the limit.
+
+def F : Q ⊸ Q =
+  while (x : Q) =>
+    if meas (H |0⟩) then (true ⊗ X x) else (false ⊗ x)
+
+def main : Q ⊸ Q = λu. F u

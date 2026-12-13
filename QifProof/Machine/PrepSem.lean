@@ -246,6 +246,7 @@ theorem sem_prep {Γ : Ctx} {A : Ty} (t : Term .q Γ A) (γ : CAsn Γ) (β : Asn
   | ket _ => cases hm
   | cif _ _ _ _ _ _ _ _ => cases hm
   | glob _ _ _ => cases hm
+  | cwhile _ _ _ _ => cases hm
 
 end
 

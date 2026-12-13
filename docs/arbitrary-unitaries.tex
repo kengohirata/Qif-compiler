@@ -1,0 +1,573 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,amsmath,amssymb,amsthm,mathtools,booktabs}
+\usepackage[margin=24mm,top=24mm,bottom=23mm,headheight=15pt]{geometry}
+\usepackage{fancyhdr,xcolor}
+
+\definecolor{ink}{HTML}{142D47}
+\definecolor{blue}{HTML}{155979}
+\definecolor{green}{HTML}{006D66}
+\definecolor{paper}{HTML}{EEF6F7}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue,pdftitle={Uniform synthesis with arbitrary unitary constants}]{hyperref}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\sffamily\small\color{blue}QUANTUM CONTROL \quad / \quad Arbitrary unitaries}
+\fancyhead[R]{\sffamily\small\color{blue}$\lambda^{\mathsf{qif}}$ \qquad Research note}
+\fancyfoot[L]{\sffamily\small\color{blue}Qif \quad / \quad Theory note \quad 13 December 2026}
+\fancyfoot[R]{\sffamily\small\color{blue}\thepage}
+\renewcommand{\headrulewidth}{.35pt}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt}
+\setlength{\abovedisplayskip}{7pt}\setlength{\belowdisplayskip}{7pt}
+\setlength{\abovedisplayshortskip}{4pt}\setlength{\belowdisplayshortskip}{4pt}
+\newcommand{\sect}[2]{\par{\color{green}\sffamily\bfseries\small #1}\par\vspace{0pt}{\color{ink}\sffamily\bfseries\LARGE #2}\par\vspace{4pt}}
+\newcommand{\hd}[1]{\par\smallskip{\color{blue}\bfseries\sffamily #1}\par\nopagebreak}
+\newcommand{\boxnote}[1]{\par\smallskip{\setlength{\fboxsep}{9pt}\noindent\colorbox{paper}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{#1}}}\par\smallskip}
+\newcommand{\arr}{\multimap}
+\newcommand{\seq}{\mathbin{\triangleleft}}
+\newcommand{\ket}[1]{\lvert #1\rangle}
+\newcommand{\qif}{\mathsf{qif}}
+\newcommand{\C}{\mathbb C}
+\raggedbottom
+\begin{document}
+\sect{01 \quad / \quad NEW CONTRACT}{Arbitrary unitary constants in the forward machine}
+Take any finite number of constants $U_i$ on $k_i$ qubits. Their phases
+are part of their specifications. The compiler must work for every tuple
+in $\prod_i U(2^{k_i})$, including zeros in arbitrary positions,
+phase-only gates, and transcendental entries. This note
+withdraws the coefficient-ring restriction of \emph{Forward circuit
+generation for higher-order control}.
+
+\boxnote{\textbf{One uniform theorem.}
+In the finite Q language with symbolic matrix entries and elementary
+parametrised one-qubit rotations, the machine generates a finite circuit
+template from the derivation alone. Its topology is independent of the
+values of all parameters. Every rotation parameter is a real expression
+using arithmetic and positive square roots, with every denominator
+bounded away from zero in the construction. For every unitary
+specialisation the output is exactly the signed tensor of the term.
+The circuit has no instruction to invert a supplied operation or a
+previous circuit.}
+
+For a derivation $D$ write $T_D(U)$ for its oriented tensor, and
+$C_D[U]$ for the instantiated circuit with its ancillary inputs and
+clean returns understood. The order of quantifiers is
+\[
+   \forall D\ \exists C_D=\mathsf{compile}(D)\quad
+   \forall U\in\prod_i U(2^{k_i})\quad
+           [\![ C_D[U] ]\!]=T_D(U).
+\]
+The program may contain repeated occurrences of the same label.
+
+\hd{Two interfaces to a constant}
+\textbf{Symbolic entries.} A gate label has real variables $x_{iab},y_{iab}$
+for its entries $x_{iab}+i y_{iab}$. A compiled template can use expressions
+in these variables. The compiler does not read numerical gate values or
+test equality of arbitrary reals. Instantiating the rotations requires
+access to the parameters. This is an exact mathematical gate model,
+with no claim about exact physical calibration from floating point.
+
+\textbf{Opaque symbols with control.} A circuit may use forward calls and
+controlled forward calls only, with wiring independent of the entries.
+The structural rules meet this stronger requirement whenever they finish.
+Pages 6--10 give a larger such class, including up to three overlapping flat controls. The
+universal theorem above does not establish this stronger claim for all
+terms. Access to a bare unknown channel does not include phase-sensitive
+controlled access by definition. For example, $I$ and $-I$ give
+the same channel, but their controlled gates differ by a $Z$ on the
+control. Multiple syntactic calls are allowed.
+
+\hd{Map of the argument}
+Page 2 recalls the graph semantics. Pages 3--5 give a terminating synthesis
+rule with no arithmetic case distinctions. Pages 6--10 describe a separate
+test for avoiding entry expressions, using the positions of controls and
+the dependencies of the arms. Page 11 gives the combined strategy and
+its proof boundary. The discussion is mathematical. The Lean repository
+has not been changed to use these rules.
+
+\newpage
+\sect{02 \quad / \quad GRAPH SEMANTICS}{One graph, two ways to solve a component}
+Use the typed finite syntax of Qif. For qubits take $Q^+=Q$, $Q^-=I$.
+Use concatenation on both signs for tensor and sequence, empty lists
+for the unit, and $(A\arr B)^\pm=A^\mp B^\pm$. The boundary of
+$\Gamma\vdash M:A$ is $\Gamma^+A^-\to\Gamma^-A^+$.
+Preserve the typing restrictions on $\mathsf{await}$ and $\mathsf{expose}$.
+Retain power-of-two casts and canonical zero extension.
+
+Build the graph by visiting premises in order. A variable connects matching
+leaves. Abstraction and coercions relabel, and products place graphs
+beside each other. The application and elimination rules splice each
+leaf in its physical direction, keeping feedback wires. A $\qif$ is a
+box with one through control and two graphs on the same data ports,
+including the ports of the common context. Hold its arms opaque at the
+current level. A negative port never requests an inverse gate.
+
+The entry of a graph is the sum, over binary labels of internal wires,
+of products of vertex entries. A box contributes zero for unequal
+control labels. For equal labels $b$ it contributes the corresponding
+arm entry. This formula follows by induction from the finite pure semantics
+of Hirata and Tsukada [1]. It is also a finite evaluation algorithm using
+lexicographic enumeration and a stack for the arms. Explicitly,
+for boundary words $x,y$ and an internal assignment $a$, use
+\[
+   M_{y,x}=\sum_a\prod_{v\text{ a vertex}} w_v(a,x,y).
+\]
+Here $w_v$ reads the entry on the incident wire labels. In particular
+a gate contributes its forward entry even at a cut.
+
+\hd{Why component synthesis has orthonormal columns}
+Use the channel-insertion argument of the preceding note. On the exposed
+wires one can independently insert trace-preserving channels. For a
+typed derivation this is functoriality on individual leaves followed
+by causal evaluation at cuts. At an arrow domain the action is
+precomposition. Resolving a choice to a fixed arm and a passing control
+is itself causal. Only after resolving a box do we decorate its interior.
+The oriented network is trace preserving by testing with product input
+states and output discards. Product states span.
+
+Cut each boundary wire of a strongly connected component by a discard
+and an independent preparation. Do so also on every wire exterior to it.
+External isolated vertices each have total weight one. Thus the pure
+component has norm one on every product input, and hence orthonormal
+columns by linear span of the density matrices. This proof needs no
+closure circuit. Alternatively, the uniform arithmetic construction may
+always be used on the \emph{whole} typed graph, relying only on the
+oriented isometry theorem.
+
+\boxnote{At every level process components in topological order, with
+ties settled by least syntax address. Acyclic nodes pass through directly.
+Try structural rules first. Only an unresolved cyclic component needs
+the arithmetic construction.}
+
+\newpage
+\sect{03 \quad / \quad SYMBOLIC SYNTHESIS}{Give each input column its own starting point}
+Let $M:\C^m\to\C^n$ be the graph table, $m\le n$ powers of two.
+Each entry is a complex polynomial in the supplied constants. For each
+entry $a+i b$ use the real block
+\[
+   \begin{pmatrix}a&-b\\ b&a\end{pmatrix}.
+\]
+Write the resulting $2n$-by-$2m$ array as $L$. Its columns are
+orthonormal, by taking real and imaginary parts of the inner products
+of the complex columns. For $\chi=(\ket0-i\ket1)/\sqrt2$ each block
+acts on $\chi$ as multiplication by $a+i b$. Therefore
+\[
+                L(\psi\otimes\chi)=M\psi\otimes\chi .
+\]
+Prepare this one fixed qubit once. It comes back unchanged, with no
+input-dependent phase correction.
+
+\hd{A separate input bank}
+Use two banks of $2n$ basis positions, distinguished by one qubit.
+Initially bank zero holds the input with the necessary leading zero bits
+and $\chi$. Bank one has zero amplitude. Let $e_j$ be the $j$th occupied
+input basis position and let $v_j$ be column $j$ of $L$ placed in bank one.
+All $e_j,v_j$ together form an orthonormal family.
+
+For $j=1,\ldots,2m$, let $v=v_j$, $e=e_j$, $d=2n$. Only $e$ and the $d$
+positions of bank one participate. In these coordinates the desired
+transformation is
+\[
+     P_v(z,x)=\big(-v\cdot x,\ x+(z-v\cdot x)v\big),
+     \qquad v\cdot x=\sum_{i=1}^d v_i x_i .
+\]
+The vector $v$ is real. This formula is complex linear in the input.
+In particular $P_v e=v$ and $P_v v=-e$. Every vector orthogonal to this
+plane is fixed. Thus the next column transfer leaves the previous
+transfers intact. The unused input positions have zero amplitude.
+
+After all the transfers, flip the bank qubit. The output is $M\psi$
+on the data, with the bank bit reset and $\chi$ restored. To start
+and end with ordinary zeros, one may prepare $\chi$ by $H$ followed
+by three $S$ gates, and finish with $S$ followed by $H$.
+
+\boxnote{It is enough to generate $P_v$ for a single real unit vector.
+The construction on the next page emits elementary gates directly from
+that column. There is no residual matrix to update and no choice of
+a nonzero component.}
+
+\newpage
+\sect{04 \quad / \quad ELEMENTARY GATES}{Two sweeps with exactly the same rotations}
+For the chosen real column $v$ precompute the scalar expressions
+\[
+    t_0=1,\qquad t_i=t_{i-1}+v_i^2,\qquad
+    c_i=\frac{\sqrt{t_{i-1}}}{\sqrt{t_i}},\quad
+    s_i=\frac{v_i}{\sqrt{t_i}} \qquad (1\le i\le d).
+\]
+Let $G_i$ act on $e$ and the $i$th position of bank one by
+\[
+    (z,x_i)\longmapsto(c_i z-s_i x_i,\ s_i z+c_i x_i).
+\]
+The entire list in time order is
+\[
+    \boxed{\quad G_1,\ G_2,\ \ldots,\ G_d,\ G_d,\ \ldots,\ G_2,\ G_1.\quad}
+\]
+Both occurrences use the same $c_i$ and the same $s_i$, including its
+sign. Each is a rotation since $c_i^2+s_i^2=1$. The second sweep changes
+the index order only. A zero component emits two identity rotations.
+
+\hd{Small steps}
+A frame contains column $j$, an index and a phase in
+$\{\mathsf{sum},\mathsf{up},\mathsf{down}\}$. During the sum phase store
+$t_i$ and the rotation parameters from left to right. Switch to the up
+phase at $i=1$ and append one gate per step. After emitting $G_d$ enter
+the down phase at $i=d$. Emit through $G_1$ and advance to the next
+column. The last column returns the list, followed by the bank flip.
+The emitted list is never inspected.
+
+\hd{Lowering to qubits}
+For each pair of basis strings choose a Gray path by increasing bit
+position. Walk the first endpoint up to the neighbour of the second by
+adjacent transpositions. Each is a pattern-controlled $X$. Use a
+pattern-controlled one-qubit rotation there and restore the labels by
+the same transpositions in descending path order. Order the two selected
+coordinates as in $G_i$, using $X$ to exchange their roles if needed.
+Routing depends only on the addresses.
+
+\boxnote{There are $2m$ columns, each using $2d=4n$ two-level rotations.
+The count is $8mn$ before routing. Every denominator is at least one.
+The input gate alphabet can contain arbitrary complex unitaries. The
+output alphabet needs parametrised real rotations, controlled gates
+and fixed preparations and permutations.}
+
+\newpage
+\sect{05 \quad / \quad SOUNDNESS}{The two sweeps transfer a column exactly}
+\hd{Lemma. The list on page 4 implements $P_v$}
+Write $f_i$ for basis vector $i$ of bank one. Let $P_i$ be the inner
+list starting and ending at $G_i$ and put $P_{d+1}=I$. Define
+\[
+  a_i=\sqrt{t_{i-1}/2},\qquad
+  w_i=\frac1{\sqrt2}\sum_{h=i}^d v_h f_h
+      \qquad(1\le i\le d+1).
+\]
+We claim that with $h=a_i z-w_i\cdot x$ one has
+\[
+              P_i(z,x)=\big(2a_i h-z,\ x+2w_i h\big).
+\]
+For the empty list, $t_d=2$, so $a_{d+1}=1$ and $w_{d+1}=0$.
+
+For the induction step write $a=a_{i+1}$, $w=w_{i+1}$,
+$c=c_i$, $s=s_i$. The first gate gives $z'=cz-sx_i$ and
+$x'_i=sz+cx_i$. All other data entries stay fixed. Since $w$ has
+zero coordinate $i$,
+\[
+   a z'-w\cdot x'=ac z-(as f_i+w)\cdot x
+       =a_i z-w_i\cdot x=h.
+\]
+The inner list returns $(2ah-z',x'+2wh)$. The final occurrence of $G_i$
+therefore gives
+\[
+ \begin{aligned}
+   z''&=c(2ah-z')-s x'_i=2ac h-z,\\
+   x''_i&=s(2ah-z')+c x'_i=2as h+x_i .
+ \end{aligned}
+\]
+The other data entries are $x_k+2(w)_k h$ for $k\ne i$. This proves the claim. At $i=1$ we have
+$a_1=1/\sqrt2$ and $w_1=v/\sqrt2$, giving $P_v$ exactly. \hfill$\square$
+
+\hd{Numerical check}
+On 294 square and rectangular examples up to 32 complex rows, including
+coordinate inclusions, reversed inclusions, phases and random complex
+isometries, direct replay gave a maximum entrywise error below
+$2\cdot10^{-15}$ in double precision. The check compared both the full
+real column map and its action with the phase qubit. The lower bound
+on denominators and the exact equality follow from the formulas above.
+
+\newpage
+\sect{06 \quad / \quad OPAQUE CONSTANTS}{Expose the start and release of a control}
+Here is a structural rule that needs no expressions in matrix entries.
+Assume the ability to apply supplied gates in the forward direction,
+also under coherent control. Work in a finite region with $k$ boxes
+whose arms have ordinary unitary circuits with the same data boundary.
+A zero-extension wire can be provided on the input side. In each arm
+the fixed excess of output qubits over input qubits gives the same
+number of such wires. Lift them to common inputs by address and keep
+their positions fixed. This makes the arm widths equal. For a nested box one may try an already synthesised unitary circuit
+with private zero inputs and clean returns. Such grouping can lose
+causal information. Always run the explicit test in this case.
+
+\hd{A finite test}
+Use two markers per box $i$, a start $S_i$ that receives the control
+and a release $J_i$ that passes it to its consumer. For each setting
+$\sigma\in\{0,1\}^k$ insert the selected arm. Keep a vertex at every
+data entry and exit of that arm, even on a straight wire. Draw ordinary
+dependencies for gates and wires. Add
+\[
+ S_i\longrightarrow J_i,\qquad
+ S_i\longrightarrow v\longrightarrow J_i
+ \quad\text{for every vertex $v$ of the selected arm.}
+\]
+These extra arrows are ordering constraints, not extra quantum wires.
+Use the same guard and data wire names at the region boundary for
+all settings. A setting is a classical index in a compiler loop.
+It is never obtained by measuring a control.
+
+Reject this structural test if a resulting graph $D_\sigma$ has a cycle.
+Otherwise put $p\prec q$ on the markers whenever there is a nonempty
+path $p\leadsto q$ in \emph{any} $D_\sigma$. Test the union for
+acyclicity. If it passes, choose the lexicographically first topological
+order of the markers. Internal gates need not have a common order.
+In particular, a SWITCH can put $f$ before $g$ in one setting and $g$
+before $f$ in another.
+
+\hd{Stage compilation}
+Add this marker order as a chain in each graph. Before every marker, run
+all ordinary vertices that can be run without passing it, choosing the
+least ready address. Finish with the remaining ordinary vertices.
+At the marker reserve or release one wire. At each stage use the current
+live control bits to select the forward list and permutations for that
+stage. Page 7 proves that these are precisely the bits one needs.
+This is a deterministic enumeration of finite graphs.
+
+\newpage
+\sect{07 \quad / \quad STRUCTURAL SOUNDNESS}{Why past and future bits are unnecessary}
+\hd{Lemma. A common marker order suffices}
+Adding the order creates no cycle. A cycle using a new edge would
+project onto a cycle of marker precedence. For a fixed setting the
+ordinary steps before marker $p$ execute precisely the remaining
+vertices outside the forward cone of $p$, with the chain included.
+Indeed, with all later markers downstream, any unprocessed vertex outside
+that cone has a ready ancestor there. This also proves progress at $p$.
+
+Compare two settings differing only at bit $i$.
+\begin{itemize}\setlength\itemsep{2pt}
+\item Until $S_i$ the selected arm is blocked. The ordinary graph that
+can run, and its frontier through the start, are identical. Every route
+through a changed vertex would first have to pass the start.
+\item Immediately before $J_i$ the remaining graph is its forward cone.
+It cannot contain a vertex of arm $i$ since all of them precede $J_i$.
+The cone, including its external input edge names, is the same in the
+two settings. Hence the computation after release is identical.
+\end{itemize}
+In the second statement a crossing wire is named at its destination,
+using the fixed boundary ports for wires incident on arm $i$. Equivalently,
+use common outside wire names and private names strictly inside each box.
+Normalise the layout on the frontier by a controlled permutation
+\emph{before} releasing the bit. At a start use the common incoming layout
+before branching. In the interior, fix a canonical order by wire names.
+The physical widths agree because all ordinary operations preserve width.
+
+Thus the stage between consecutive markers is independent of every
+bit outside its live set. Flip such bits one at a time to see this.
+An implementation can choose the completion by zeros. For each live
+pattern, apply its list and layout change guarded by that pattern. Held
+bits are exempt from the data gates. They are the original qubits, not
+copies. Soundness follows by expanding the controlled lists in the
+computational basis, with one label per start and the same label at its
+release. The product for each setting is the corresponding diagram.
+Summing over the internal labels is exactly the original tensor.
+No history register survives. \hfill$\square$
+
+\boxnote{For a fixed marker order the live set is fixed at each stage.
+Patterns on that set are disjoint and exhaustive. The target can
+reserve a distinct slot per control, using a swap with a fresh zero
+at the start and a swap into an empty slot at release. All auxiliary
+slots then end in zero.}
+
+\newpage
+\sect{08 \quad / \quad TWO CONTROLS}{Overlapping intervals need no table}
+\hd{Lemma. For flat gate-and-wire arms, the resolved graphs are acyclic}
+Use the independent-channel test on page 2. Ordinary gate vertices can
+be assigned arbitrary first-order channels of the right shape for this
+proof. On ordinary wires and regroupings retain the actual wiring.
+If there were a simple directed cycle, pass a classical bit around it.
+At a visited gate transmit the selected input to the selected output
+and prepare constants elsewhere. The two equal values on the closed
+bit contribute total weight two, contradicting normalisation. The
+following details justify this test for the extra marker edges.
+
+A path entering a box through its start and leaving through a data
+output can send the control bit directly to that output. Measure the
+control and, for each value, postprocess that physical leaf by a
+replacement channel, keeping the other selected arm wires as specified.
+For a path from a data input to the release, copy the basis value of
+that input to the returned control and pass its dephased value onward.
+Discarding the returned control leaves just a channel on that leaf.
+This is licensed by the causal rule for $A\seq Q$ in [1], since only
+the marginal on $A$ is tested. For the start probe the marginal
+is a convex mixture of the two causal leaf modifications on product
+inputs to the control and arm contexts. The tensor test extends it
+to their combined context. It also works at a signed context
+interface, by the same leaf action as on page 2.
+
+If a cycle uses both markers of a box, shorten the segment from start
+to release to the direct edge, using control passthrough. If it uses
+only one marker, shorten the segment in that arm to the boundary
+transfer just described. Other passages through the arm follow the
+resolved ordinary wires. They have disjoint vertices on a simple cycle.
+Break every unused wire by discard and independent preparation.
+This gives the claimed contradiction. The algorithm can also check
+acyclicity explicitly, without relying on the lemma for a proposed
+extension of the gate grammar.
+
+\hd{Proposition. With at most two flat boxes the union test passes}
+Flipping $i$ cannot change the descendants of $S_i$ outside its arm,
+nor the ancestors of $J_i$ outside its arm. The start already has access
+to every exit and the release waits for every entry. Conversely the
+ancestors of $S_i$ and descendants of $J_i$ cannot pass through the
+arm by acyclicity. Thus a path between markers of $i$ and $j$ is
+unaffected by flipping either endpoint box. With only two boxes there
+is no third bit that could affect it. All resolved graphs therefore have
+the same precedence relation and its union is acyclic. \hfill$\square$
+
+For example, a common order $S_a,S_b,J_a,J_b$ permits three controlled
+regions, using successively $a$, $(a,b)$ and $b$. Neither control needs
+to enclose the other. This improves the single exposed-control rule.
+
+\newpage
+\sect{09 \quad / \quad CONDITIONAL SCHEDULES}{When the order of markers can itself vary}
+Use a topological marker order $O_\sigma$ for each setting. There is a
+useful sufficient condition for implementing all of them coherently.
+
+\boxnote{\textbf{Agreement test.} For settings differing in bit $i$
+alone, require identical order prefixes through $S_i$ and identical
+suffixes from $J_i$, inclusive. Each order lists the same $2k$ markers.
+Consequently the two positions of control $i$ are unchanged by its own
+value. Other positions can change inside this interval.}
+
+\hd{Ordinary stages}
+As on page 7, add each order as a chain and run ordinary vertices
+eagerly up to the next marker. For a single-bit change the prefix
+argument uses only the chain through the start. All later markers
+are blocked. The suffix argument uses only the chain from the release.
+All earlier markers have gone. Thus each ordinary stage and its live
+set $L$ are unchanged by any flip outside $L$. In particular the adjacent
+marker identities agree under those flips.
+
+Fix a stage number. A setting $\sigma$ selects the entire set of settings
+agreeing on $\sigma|_L$. To see this, flip the other bits one at a time.
+The live set and action remain the same, so this process covers the
+whole set. Hence the distinct partial assignments at this stage partition
+$\{0,1\}^k$. Two different patterns must prescribe opposite values to
+at least one common control. Reserve one fixed slot per control. The
+corresponding controlled lists act on disjoint sectors even though their
+sets of guards can differ.
+
+\hd{Marker transitions}
+For a marker step take $P=L_{\rm before}\cap L_{\rm after}$. Flipping a
+bit outside $P$ leaves the marker and both live sets unchanged. It lies
+in the fixed prefix or suffix for that bit, including when the marker
+itself starts or releases the bit. The same partition argument applies
+to $P$. A marker step is therefore guarded only by slots unchanged by
+the step. For a start, place the incoming qubit at a designated data
+position in the preceding ordinary stage and swap it into its zero
+slot. At release, swap it out into a designated vacant position.
+Vacancies are kept in a fixed order, with layout changes made inside
+the ordinary stages. The number of vacancies equals the number of
+occupied control slots.
+
+The expansion by basis labels from page 7 now applies verbatim. Each
+history follows its own order, all slot swaps are coherent, and no
+control value is read after release. This proves soundness for every
+family passing the agreement test. \hfill$\square$
+
+\newpage
+\sect{10 \quad / \quad THREE CONTROLS}{A third bit can choose between two schedules}
+\hd{Theorem. Three flat boxes admit an agreeing family}
+Assume each $D_\sigma$ is acyclic. Let $R$ be the union of the strict
+marker reachability relations. An edge of $R$ between boxes $i$ and $j$
+depends only on the third bit $k$, by page 8. Edges within a box are
+always $S_i\to J_i$. We will sort the strongly connected components of
+$R$ once and vary only their internal orders.
+
+\textbf{A shortest cycle.} In a nontrivial component choose a shortest
+directed cycle. If it contains both markers of a box, they occur as
+the consecutive block $S_i,J_i$ since the direct edge would otherwise
+shorten the cycle. A cycle using three boxes has three edges between
+blocks, each depending on a different bit. Their witnesses can all
+be chosen at once, contradicting acyclicity of that setting. Thus the
+cycle uses exactly two boxes $i,j$.
+
+Its two edges between blocks must require opposite values of $k$.
+For any such edge $p\to q$, we have $S_k\to q$ and $p\to J_k$
+\emph{in every setting}. Indeed, fix the bits of $i,j$. A witnessing
+path must visit the changing arm, since flipping $k$ destroys the
+reachability. The marker edges give the two stated paths, which
+are invariant under flipping $k$ by page 8. Consequently every cycle
+marker lies strictly between $S_k$ and $J_k$ in every setting.
+
+\textbf{The third box is outside.} Any $R$-path ending at a marker of
+$k$ with all earlier vertices from $i,j$ contracts to a single edge
+of $R$. Work backwards. A step between $i,j$ depends only on $k$,
+and the contracted edge to $k$ depends only on a different bit.
+They can be witnessed together. The dual statement holds for a path
+starting at $k$.
+
+There is no $R$-path from $J_k$ to $S_k$. Otherwise take a simple one
+and let $p$ be its first intermediate marker, say of $i$. Contraction
+gives $p\to S_k$. If $p=S_i$, the edge $J_k\to S_i$ contradicts the
+universal placement of a cycle marker of $i$ before $J_k$. If $p=J_i$,
+the edge $J_i\to S_k$ contradicts its placement after $S_k$.
+Now a path from the cycle to $S_k$, or from $J_k$ to the cycle,
+would contract to an impossible edge. Both markers of $k$ are outside
+the component.
+
+\textbf{Construction.} The entire component is between those two
+markers in the condensation order. Sort it by its realised internal
+precedence, with fixed tie-breaking, under the one live bit $k$.
+Only components strictly inside that bit's interval can change when
+it flips. This gives exactly the agreement test on page 9.
+\hfill$\square$
+
+\hd{Example}
+Let $k$ switch two circuits on a common pair of qubits. Each holds
+the first qubit as its control, selects a gate on the second, then
+returns both in the original order.
+The orders on the three marker pairs can then be
+\[
+ S_k,S_i,J_i,S_j,J_j,J_k \qquad\text{and}\qquad
+ S_k,S_j,J_j,S_i,J_i,J_k .
+\]
+The union contains a cycle. Agreement holds because the middle order
+depends only on $k$ and changes while $k$ is held.
+
+\newpage
+\sect{11 \quad / \quad SCOPE}{What the revised machine guarantees}
+\hd{Fixed strategy}
+For a fully linked finite derivation use the graph on page 2.
+In condensation order emit ordinary vertices directly. For an acyclic
+box solve its arms recursively and control their aligned lists. For a cyclic
+component first try the exposed-control rule of the earlier note.
+A box with both control ends external to the component may be expanded
+in each arm, with the entire surrounding component placed under that
+control. The chosen box disappears in each subproblem. Otherwise try
+the common-order test of page 6. If only the union is cyclic, use
+page 10 for three controls and otherwise enumerate families of
+topological marker orders, taking the first passing page 9 in
+lexicographic order. If the structural rules fail, use pages 3--5
+on the component. The original Clifford+$T$ rule is removed.
+
+\hd{Progress and the interpretation}
+Every structural recursion descends to a proper component, a proper
+arm, or a diagram with fewer unresolved boxes. Solving a nested arm
+to obtain a forward list is a recursion on that arm only. The marker
+test has $2^k$ settings and at most $((2k)!)^{2^k}$ order families. The table calculation visits finite
+assignments, with recursively smaller box interiors. Column synthesis
+has a fixed number of steps and safe divisors. Hence there is always a
+next compilation step or a final circuit. Each transition preserves
+the amplitude tensor, by the port interpretation, the direct-sum rule,
+the frontier lemma or the two-sweep lemma. The output is exact
+for every unitary specialisation. Applying this to a finite QC-QC
+syntactic dilation and then tracing its private records gives the
+original mixed semantics.
+
+\hd{Limits}
+The matrix table can encompass the entire graph, with exponential
+cost. This is a deployment option for gates specified by parameters.
+For opaque controlled primitives the matrix rule is unavailable.
+A flat region of at most three boxes needs no entry expressions.
+For larger regions the agreement test is sufficient. Completeness
+of structural synthesis for arbitrary higher-order terms remains open.
+The theorem covers finite circuits. It does not supply an incremental
+rule for an arbitrary unbounded loop.
+
+\hd{Context}
+\noindent [1] K. Hirata and T. Tsukada, \emph{Causality in Pure Quantum Computation
+with Quantum Control}, \href{https://arxiv.org/abs/2607.15926}{arXiv:2607.15926}.
+The causal interpretation is used in the channel tests. The scheduling
+and arbitrary-parameter construction here are separate proposals.
+
+The implementation baseline is
+\href{https://github.com/kengohirata/Qif-compiler/tree/47d9d43b5bbde25bef2637f5b8e15cf25041d718}{Qif-compiler 47d9d43}.
+This note supersedes the restricted synthesis rule of
+\texttt{forward-machine.tex}. No formal proof of these new results
+in Lean is claimed.
+\end{document}

@@ -70,6 +70,8 @@ def gateAct : Gate → Nat → K → SVec K
   | .cz, j, a => [(j, if j = 3 then -1 * a else a)]
   | .swap, j, a => [(2 * (j % 2) + j / 2, a)]
   | .ccx, j, a => [(4 * (j / 4) + 2 * (j / 2 % 2) + (j % 2 + j / 4 * (j / 2 % 2)) % 2, a)]
+  -- an unexpanded loop slot is the identity in the standard interpretation
+  | .call _ _, j, a => [(j, a)]
 
 /-- Apply `c` to the middle block at stride `L` (forward only: there is no adjoint). -/
 def run : {xs ys : Ports} → Circuit xs ys → Nat → SVec K → SVec K

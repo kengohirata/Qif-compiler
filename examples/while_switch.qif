@@ -1,0 +1,27 @@
+-- The quantum SWITCH of a measured loop F with Z (docs/while-progress.tex, benchmark "switch").
+--
+--   F : Q ⊸ Q   repeats "flip a fair coin; on true apply X and go on, on false stop".
+--
+-- `let f = F in` binds ONE loop instance (one logical call, one environment block per
+-- unfolding), and `embed { qif c then … f … else … f … }` uses it coherently in both orders:
+--   c = |1⟩ (then): λy. f (Z y)      c = |0⟩ (else): λy. Z (f y)
+-- The two uses are two physical wait sites of the same logical call.
+--
+-- On the input c = |+⟩, x = |0⟩ the control returns |+⟩ with probability 2/3 in the limit.
+-- `qifc examples/while_switch.qif --rounds 8 --emit sim --input "+0"` shows the partial sums
+-- P(halted by round r and c = +) = 1/2, 5/8, 21/32, 85/128 (rounds 1–2, 3–4, 5–6, 7–8),
+-- the halting mass 255/256 and the conditional P(+ | halted by round 8) = 2/3.  Measuring
+-- the wait site after round 0 (`--measure-sites`) destroys the interference: 255/512 → 1/2.
+
+def F : Q ⊸ Q =
+  while (x : Q) =>
+    if meas (H |0⟩) then (true ⊗ X x) else (false ⊗ x)
+
+def main : Q ⊗ Q ⊸ Q ⊗ Q = λ(c ⊗ x).
+  let f = F in
+  embed {
+    let h ◁ q =
+      qif c then (λy. f (Z y)) else (λy. Z (f y))
+    in (h x ◁ q)
+    |> await
+  }

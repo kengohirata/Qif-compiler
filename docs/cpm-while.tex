@@ -1,0 +1,533 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,amsmath,amssymb,amsthm,mathtools,booktabs}
+\usepackage[margin=24mm,top=24mm,bottom=23mm,headheight=15pt]{geometry}
+\usepackage{tikz,fancyhdr,xcolor}
+\usetikzlibrary{arrows.meta,calc}
+\definecolor{ink}{HTML}{142D47}
+\definecolor{blue}{HTML}{155979}
+\definecolor{green}{HTML}{006D66}
+\definecolor{paper}{HTML}{EEF6F7}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue,pdftitle={Measured iteration under higher-order quantum control}]{hyperref}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\sffamily\small\color{blue}QUANTUM CONTROL \quad / \quad Measured iteration}
+\fancyhead[R]{\sffamily\small\color{blue}$\lambda^{\mathsf{qif}}$ \qquad Research note}
+\fancyfoot[L]{\sffamily\small\color{blue}Qif \quad / \quad Theory note \quad 13 December 2026}
+\fancyfoot[R]{\sffamily\small\color{blue}\thepage}
+\renewcommand{\headrulewidth}{.35pt}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt}
+\setlength{\abovedisplayskip}{7pt}\setlength{\belowdisplayskip}{7pt}
+\setlength{\abovedisplayshortskip}{4pt}\setlength{\belowdisplayshortskip}{4pt}
+\newcommand{\sect}[2]{\par{\color{green}\sffamily\bfseries\small #1}\par\vspace{0pt}{\color{ink}\sffamily\bfseries\LARGE #2}\par\vspace{4pt}}
+\newcommand{\hd}[1]{\par\smallskip{\color{blue}\bfseries\sffamily #1}\par\nopagebreak}
+\newcommand{\boxnote}[1]{\par\smallskip{\setlength{\fboxsep}{9pt}\noindent\colorbox{paper}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{#1}}}\par\smallskip}
+\newcommand{\arr}{\multimap}
+\newcommand{\seq}{\mathbin{\triangleleft}}
+\newcommand{\B}{\mathsf{Bool}}
+\newcommand{\iter}{\mathsf{while}}
+\newcommand{\ket}[1]{\lvert #1\rangle}
+\newcommand{\bra}[1]{\langle #1\rvert}
+\newcommand{\id}{\mathrm{id}}
+\newcommand{\Tr}{\operatorname{Tr}}
+\newcommand{\cp}{\mathrm{CP}}
+\newcommand{\F}{\mathbb Q(\zeta_8)}
+\newcommand{\K}{\mathbb K}
+\newcommand{\den}[1]{[\![#1]\!]}
+\newcommand{\qif}{\mathsf{qif}}
+\newcommand{\sq}{\preceq_{\cp}}
+\newcommand{\C}{\mathbb C}
+\newcommand{\Ad}{\operatorname{Ad}}
+\newcommand{\eps}{\varepsilon}
+\raggedbottom
+\begin{document}
+\sect{01 \quad / \quad PROPOSAL}{Measured iteration under higher-order control}
+A C-mode computation may use measurements, run forever and still supply a
+linear argument to a pure higher-order process. The question is how to execute
+that process without preparing the environment of an infinite unfolding.
+We give a fixed incremental strategy at a linked first-order boundary.
+The quantum input is supplied once. The strategy can run forever.
+
+\boxnote{\textbf{Main claim.} Under finite typing, with acyclic global
+definitions and the loop rule below, every program at a first-order boundary
+has a series $\sum_{n\ge0}z^n P_n$ of completely positive maps.
+$P_n$ groups terminating histories of total loop cost $n$. Round $n$ of the
+machine emits exactly $P_n$ on the original input, including correlations with
+a reference. It uses only coefficients through $n$. For the gate set on page 6 the
+rounds admit exact implementations using Clifford+$T$, measurement and retry.}
+
+\hd{Source rule}
+Keep the Q language and its causal restrictions unchanged. Add to C the rule
+\[
+ \frac{\Gamma\,;\,x:X\vdash_C M:\B\otimes X\qquad
+       \Gamma\,;\,\Delta\vdash_C N:X\qquad X:\mathsf{FO}}
+      {\Gamma\,;\,\Delta\vdash_C \iter(x.M)\,N:X}.
+\]
+Here $\Gamma$ consists of reusable closed definitions. One call of the step
+returns a flag and an updated state. False exits with that state, true repeats.
+To express a pre-test, the step performs the test and, only on true, the update.
+All live linear values for the next call must be in $X$. The body has no other
+free linear variable. Each call instantiates a fresh body. Nested loops are allowed.
+
+Even with first-order $X$, a C abstraction containing such a loop may be
+bound to $f:Q\arr Q$ and passed through arbitrary Q terms, including
+function-valued $\qif$, $\mathsf{expose}$ and the SWITCH.
+\hd{Guide to the proof}
+\begin{itemize}\setlength\itemsep{1pt}
+\item finite C-mode unfoldings give the probability bound (page 3),
+\item histories give coherent, compositional Kraus indices (page 4),
+\item a residual filter makes the unfolding executable on one input (page 5),
+\item exact arithmetic gives two target choices (pages 6--7).
+\end{itemize}
+Page 8 treats a higher-order loop state under a causal model assumption.
+Page 10 constructs the transition directly from two finite purifications.
+
+\hd{Semantic boundary}
+A first-order boundary has only data ports. All function arguments have
+already been linked, although the inside of the term may be higher order.
+The finite source types keep their original carriers. Countable Hilbert
+sums are used externally to describe a dilation. They need no new typing
+rule in Q. The target is an adaptive circuit with a classical controller.
+
+
+This is a mathematical proposal. No Lean theorem about iteration is assumed.
+
+\newpage
+\sect{02 \quad / \quad DENOTATION}{The bit selects a sector. The history keeps time.}
+Let the one-step instrument have exit and continuation components $B,D:X\to X$.
+For a first-order quantum state they are CP maps with
+$B^*(I)+D^*(I)\le I$. The star here denotes the trace dual.
+Handle classical registers by direct sums of matrix algebras. Write composition
+in right-to-left order. The measured loop is
+\[
+ W=\operatorname{lfp}(L\mapsto B+L D)
+   =\sum_{n\ge0} B D^n .
+\]
+Indeed $W_N=\sum_{n<N} BD^n$ satisfies
+$W_N^*(I)+(D^N)^*(I)\le I$, by telescoping the one-step inequality.
+Its increasing Choi matrices have bounded trace and hence a norm limit in
+finite dimension. Composition preserves this limit. Induction on $N$ bounds
+$W_N$ by any CP pre-fixed point, proving leastness. The missing trace includes
+both infinite continuation and any loss inside a step.
+
+\hd{What is purified}
+Write $B=\sum_i\Ad_{b_i}$ and $D=\sum_j\Ad_{d_j}$, where
+$\Ad_k(\rho)=k\rho k^\dagger$. One step is represented by the contraction
+\[
+ v\longmapsto
+ \Big(\sum_i b_i v\otimes\ket{i}\Big)
+ \ \oplus\
+ \Big(\sum_j d_j v\otimes\ket{j}\Big).
+\]
+This is a physical orthogonal sum. For a complete instrument it is an isometry.
+A common environment can be chosen by zero padding. The flag then has
+carrier $\C\oplus\C$. A classical bit has algebra $\C\oplus\C$ with only
+diagonal data. A coherent flag alone does not enforce that restriction.
+For the whole loop the success part of a dilation is
+\[
+ Vv=\sum_{n\ge0}\sum_{j_1,\ldots,j_n,i}
+ b_i d_{j_n}\cdots d_{j_1}v\otimes\ket{n,j_1,\ldots,j_n,i}.
+\]
+The preceding estimate gives $V^\dagger V=W^*(I)\le I$ and
+$\Tr_E\Ad_V=W$. To obtain an isometry, append a separate failure sector
+$(I-V^\dagger V)^{1/2}v$. Operationally this sector must never return success.
+Finite-dimensional Choi factorisation can compress the success environment
+when only the final channel matters.
+
+\boxnote{\textbf{Reading the local note \emph{weird-while}.} Its
+clock-retaining construction for $X\to Y\boxplus X$ is the one-Kraus-per-arm
+case. The causal categorical coproduct $I+I$ in that note has an $\ell^1$
+state ball. Erasing the clock by summing amplitudes changes the process.
+For $b=d=1/\sqrt2$ the measured loop terminates with probability one,
+whereas the amplitude sum is $1+\sqrt2$. The two summands of the flag
+do not by themselves specify an iteration operator.}
+
+\newpage
+\sect{03 \quad / \quad FINITE INFORMATION}{Count completed calls across the whole term}
+Assign cost one to each invocation of a loop body, including its exiting call.
+Count nested invocations as well. For a term $M$ let $P_M(z)=\sum_{n\ge0}
+P_{M,n}z^n$ denote a formal series of CP tensors, using the finite compact
+CPM interpretation on higher types. The indeterminate $z$ is central.
+\begin{itemize}\setlength\itemsep{2pt}
+\item A loop-free leaf or an embedded Q derivation has degree zero. Its CP
+tensor is the original one. In particular, double a pure controlled map only
+after forming its coherent sum.
+\item For each bilinear tensor or link $L$ use
+$[z^n] L(P,Q)=\sum_{i+j=n} L(P_i,Q_j)$. Apply linear structural maps
+coefficientwise. Each instantiation of a global is a fresh copy of its series.
+\item Classical case analysis uses
+$\sum_{b=0,1} P_b(z)\circ(\pi_b C(z)\otimes\id)$ up to permutations,
+where $C$ evaluates the guard and $\pi_b$ selects one classical block.
+Only the selected arm incurs cost.
+\item Split the step series into $B(z),D(z)$. For the loop operator use
+\[
+ W(z)=z B(z)+z W(z)D(z),\qquad
+ W_0=0,\quad W_{n+1}=B_n+\sum_{j=0}^n W_{n-j}D_j .
+\]
+Compose with $P_N(z)$ for the initial state. Every demanded coefficient
+requires finitely many operations, by structural induction and the strict
+decrease of the recursive index. No invertibility test is required.
+\end{itemize}
+\hd{Why the top-level coefficients are bounded}
+Fix $n$. Unroll each loop to depth $n$, independently in each copy, with
+a distinguished timeout leaf that returns its current state unchanged.
+This is a total, loop-free term since the branch state is first order and classical
+case analysis is available. The terminating base language supplies a channel
+at the linked first-order boundary. Expand its CP interpretation into sums,
+retaining the classical case labels and marking each timeout in the expansion.
+Labels here index a sum in the proof. They need not be observable source data.
+
+Every summand is CP since tensor, compact wiring, and composition preserve
+CP, and every embedded Q term stays intact. Keep precisely the summands
+with no timeout and cost at most $n$. By the rules above their sum is
+$\sum_{k\le n}P_{M,k}$. All other summands are CP, proving the bound
+$\sum_{k\le n}P_{M,k}^*(I)\le I$. Counting all calls avoids an ambiguity
+between depth and work. The actual total completion may vary with $n$.
+
+For open subterms one can use the finite causal bound on page 8.
+Monotone convergence of the sums and continuity of finite tensor links
+identify evaluation at $z=1$ with the usual least fixed point semantics.
+
+\newpage
+\sect{04 \quad / \quad COHERENCE}{Which histories may interfere?}
+For a Kraus presentation refine each coefficient by an index $h$. A primitive
+CP map supplies its Kraus labels. A binary link uses an ordered pair of labels
+in \emph{syntax} order. A classical conditional records the guard label, its
+outcome and the selected arm label. A loop records a finite list of continuing
+step histories and one exiting step history. A global instance has its own
+namespace. A Q derivation supplies one pure tensor before it is linked to any
+C arguments. At classical interfaces use the corresponding input and output
+blocks. This inductive prescription enumerates finitely many labels at each
+cost for finite primitives.
+\[
+ P_n=\sum_{h:\,|h|=n}\Ad_{K_h},\qquad
+ V=\sum_h K_h\otimes\ket{h}.
+\]
+The identities follow by distributing tensor contraction over the independent
+Kraus sums in the doubled diagram. In particular, if a pure supermap uses a
+linear C variable $f$ in both arms, its Kraus index occurs once outside that
+pure tensor. A coherent alternative introduces no classical path label.
+Two different histories of equal cost remain orthogonal. After a complete
+link, one may compress each $P_n$ into another Kraus representation.
+
+\hd{A test that distinguishes two schedules}
+Let $f$ exit with $\sqrt p I$ and continue with $\sqrt{1-p}\,X$ on a qubit.
+At $p=1/2$ a fresh Hadamard coin and a classical conditional suffice.
+Let $g=Z$. Prepare the control in $\ket{+}$ and use the two orders of $f,g$.
+For $n$ continuations the linked operator, in control-first order, is
+\[
+ K_n=\sqrt{p(1-p)^n}\left(
+ \ket0\bra0\otimes ZX^n+\ket1\bra1\otimes X^n Z\right).
+\]
+Since $X^n Z=(-1)^n ZX^n$, the conditional output control is $\ket{+}$
+for even $n$ and $\ket{-}$ for odd $n$, independently of the target.
+For $0<p\le1$ this gives
+\[
+ \Pr(+)=\sum_{k\ge0}p(1-p)^{2k}=\frac1{2-p}.
+\]
+Here $n$ counts continuations, so the loop cost is $n+1$.
+At $p=1/2$ the answer is $2/3$. If a scheduler leaks an orthogonal record
+of the order of calls, every off-diagonal control block vanishes and the
+answer becomes $1/2$. At $p=0$ there is no successful output at all.
+
+\boxnote{\textbf{Scope of laziness.} The clock records the history of a
+logical instance, independent of the physical time at which an arm reaches it.
+Observing the first arm to finish can reveal the control. The next page
+constructs one executable scheduler that never observes this information.
+It acts on a linked region and can require dense matrices.}
+
+\newpage
+\sect{05 \quad / \quad OPERATIONAL SEMANTICS}{One live input, one finite round at a time}
+For a linked first-order program $H\to Y$ encode classical inputs and outputs
+in orthogonal basis states and dephase the classical ports. Let
+$P_n=\sum_j\Ad_{K_{nj}}$ be its cost-$n$ coefficient. Fix a deterministic
+factorisation and index order. Before round $n$ maintain
+\[
+ E_n=I-\sum_{k<n}P_k^*(I),\qquad
+ R_n^\dagger R_n=E_n,\qquad R_0=I .
+\]
+$R_n:H\to L_n$ can be rectangular. The live unnormalised state is
+$R_n\rho R_n^\dagger$. The controller computes $P_n$ by page 3 and factors
+$E_{n+1}=E_n-\sum_j K_{nj}^\dagger K_{nj}$. The following gates and
+measurement form one instrument on $L_n$. Write $+$ for the Moore--Penrose
+inverse and $\Pi_n=R_nR_n^+$.
+\[
+  \underbrace{K_{nj}R_n^+}_{\text{return }Y,\ \text{hide }j},
+  \qquad
+  \underbrace{R_{n+1}R_n^+}_{\text{continue at }n+1},
+  \qquad
+  \underbrace{I_{L_n}-\Pi_n}_{\text{unreachable, go to sink}} .
+\]
+Use disjoint outcome flags. An empty coefficient may simply advance the
+counter with $R_{n+1}=R_n$. No inverse acts on the unknown state by itself.
+
+\hd{Proof of progress and adequacy}
+The sum of the effects of the first two groups is
+$(R_n^+)^\dagger E_nR_n^+=\Pi_n$, giving a total instrument after the
+last outcome is included. The identity
+\[
+       \sum_j K_{nj}^\dagger K_{nj}+R_{n+1}^\dagger R_{n+1}
+            =R_n^\dagger R_n
+\]
+implies that every numerator vanishes on $\ker R_n$. Hence right
+multiplication by $R_n^+R_n$ fixes each numerator. Composing with the
+incoming residual gives exactly $K_{nj}$ or $R_{n+1}$, and zero on the sink.
+This proves the invariant by induction, also after tensoring with $\id$ on
+any reference. In particular, the machine never restarts on the initial state.
+
+\boxnote{The next instrument is fixed by the syntax and counter. A nonfinal
+configuration always has a transition distribution. After $N$ completed
+rounds the returned map is $\sum_{n<N}P_n$ and survival probability is
+$\Tr(E_N\rho)$. At the limit divergence has probability
+$\Tr(\rho)-\Tr(P(1)(\rho))$. Nothing requires almost-sure termination.}
+
+Preparing the instrument only requires finite prefixes. This is an operational
+semantics for a classical controller with quantum memory. It does not
+establish a local gate-by-gate simulation of an open higher-order slot.
+
+\newpage
+\sect{06 \quad / \quad EXACT ROUND SYNTHESIS}{Staying inside the cyclotomic field}
+Take $\K=\F$ and $D=\mathbb Z[1/\sqrt2,i]$. Assume the finite primitives
+are over $\K$ and physical under both inequivalent complex embeddings.
+Clifford+$T$, basis wiring and the classical primitives have this property.
+Complex conjugation commutes with the embeddings. Applying the finite
+completion argument under each embedding proves positivity of $E_n$
+and of each coefficient Choi matrix at both real places. This extra condition
+matters because positivity at the chosen physical embedding alone is insufficient.
+
+\hd{Lemma. A rectangular Gram factor is enough}
+If $A$ is Hermitian of size $d$ over $\K$ and positive semidefinite at both
+places, then $A=R^\dagger R$ over $\K$ with at most $8d$ rows.
+Use pivoted $LDL^\dagger$ elimination, avoiding square roots. A zero diagonal
+in a positive matrix forces the whole corresponding row to vanish.
+Each nonzero pivot $a+b\sqrt2$ has rational $a,b$ with $a>|b|\sqrt2$.
+For $b\ne0$, take a rational $r$ with the sign of $b$ sufficiently close
+to $\operatorname{sgn}(b)/\sqrt2$. Then
+\[
+ a+b\sqrt2=s(1+r\sqrt2)^2+t,\quad
+ s=b/(2r)>0,\quad t=a-s(1+2r^2)>0 .
+\]
+Each positive rational is a sum of four rational squares by applying the
+four-square theorem to numerator times denominator. For $b=0$ use this
+directly. Substituting in the diagonal factor proves the claim.
+The pseudoinverse of a matrix over $\K$ also lies in $\K$. For a full-rank
+factorisation $R=AB$ with $A$ injective and $B$ surjective, use
+$R^+=B^\dagger(BB^\dagger)^{-1}(A^\dagger A)^{-1}A^\dagger$.
+This bounds persistent quantum memory by $8\dim H$ levels, before padding.
+Classical coefficient storage and gate count need not be bounded.
+
+\hd{Exact retry lemma}
+Stack a round's maps into an isometry $J$ with labelled outputs. Choose an
+integer $m>0$ clearing its denominators into $D$ and $k$ with
+$1/2<m/2^k\le1$. Write $4^k-m^2=\sum_{i=1}^4 a_i^2$ with integers $a_i$.
+Then the isometry
+\[
+ A=(m/2^k)J\ \oplus\ \bigoplus_{i=1}^4(a_i/2^k)I
+\]
+is over $D$. The block unitary
+$\left(\begin{smallmatrix}0&A^\dagger\\A&I-AA^\dagger\end{smallmatrix}\right)$
+implements it on the first input summand. Pad by an identity to a power of two
+and use Giles--Selinger synthesis [3]. Use basis permutations and spare zero
+rows to expose the flags. Every retry returns the live input unchanged.
+Mean attempts are less than four. A retry is internal and does not increment
+the source counter. The schedule is exact after hiding retries.
+
+\newpage
+\sect{07 \quad / \quad A SECOND TARGET}{A finite controller if timing is unobservable}
+The same fragment also admits an exact, non-streaming solution. This explains
+why an unbounded operational history does not force an infinite-dimensional
+denotational boundary. It provides an independent specification of the lazy
+machine.
+
+\hd{Proposition. Rational cost series}
+In finite bases every entry of $P_M(z)$ is a rational function over $\K$
+for the gates on page 6. Treat the conjugate factors in a CPM tensor as
+conjugating coefficients only. For scalars $z$ real this matches ordinary
+evaluation. The proof is induction on the syntax. Non-loop operations are
+finite sums, permutations, products and contractions. For the only recursive
+clause, the finite superoperator matrix satisfies
+\[
+                  W(z)=zB(z)(I-zD(z))^{-1}.
+\]
+The determinant of the denominator at zero equals one. All operations here
+are on matrices of superoperators, not on individual amplitudes.
+Global definitions are acyclic. Acyclic inlining preserves rationality even
+when a definition contains nested loops.
+
+At the linked first-order boundary the Choi coefficients are positive with
+summable traces. Their entries are absolutely summable by the positive
+matrix bound $|J_{ij}|\le(J_{ii}+J_{jj})/2$. Thus every apparent pole at
+one is removable. Reduce the scalar fractions and evaluate at one, including
+when $I-D(1)$ is singular. The same proof applies at the second embedding.
+The result lies in $\K$ and is exactly the measured least fixed point.
+For example, if $D=\id$ and $B=0$ the series is zero. Direct inversion of
+$I-D(1)$ would fail.
+
+\hd{Compile once}
+Factor the Choi matrix of $P(1)$ by page 6 and reshape its Gram rows into
+Kraus operators, choosing conjugation according to the Choi convention.
+Factor $I-P(1)^*(I)$ in the same way. Stack success operators and a separate
+failure operator into one isometry. Use the exact retry lemma to implement
+this instrument. On the failure outcome run forever. This produces
+$P(1)$ and exactly the required probability of divergence.
+
+\boxnote{\textbf{Two distinct contracts.} The incremental machine reproduces
+every finite cost prefix. The finite controller reproduces only the final
+subchannel. It may decide to diverge after one measurement. A context
+observing cost or the complete history distinguishes these targets.
+Neither construction assumes a finite acyclic circuit can loop forever.}
+
+The rationality argument depends on a fixed finite loop state and fresh,
+closed step instances. It makes no claim about unrestricted recursive
+functions, recursive types, or an unbounded classical data register.
+
+\newpage
+\sect{08 \quad / \quad OPTIONAL EXTENSION}{Can the loop carry a function?}
+The basic source rule is already sufficient for a looping argument to a
+higher-order conditional. To let the \emph{state itself} contain functions,
+there is a second route to the probability bound. This page assumes the
+finite causal object semantics of [1] with a classical bit in mixed C mode.
+It is independent of an infinite-dimensional completion.
+
+\hd{Subcausal completion}
+Write $c_X$ for the normalised states of a finite causal object and $c_X^*$
+for its positive normalised tests. Total CP morphisms preserve these states.
+Allow $F$ when $0\sq F\sq T$ for a single total causal $T$. The hom-sets
+are closed under increasing limits. Indeed, the total witnesses form a
+compact set. Choose a full-rank normalised input and a full-rank output
+test. Their scalar pairing with every witness is one, uniformly bounding
+its positive Choi matrix. The normalisation equations are closed. For an
+increasing sequence, bounded Choi trace gives convergence, and a convergent
+subsequence of witnesses dominates the limit. Composition, tensor and
+the compact rearrangements implementing currying preserve domination by
+their respective total witnesses. Pure Q embeddings retain their total
+witnesses. Do not apply trace-one conventions to unnormalised Choi states.
+
+\hd{Instrument condition}
+Require a total majorant $\bar S:X\to\B\otimes X$ of the body, with blocks
+$\bar B,\bar D$. For each $\sigma\in c_X$, the two blocks of
+$\bar S(\sigma)$ are $p\tau_0,(1-p)\tau_1$ for $\tau_b\in c_X$.
+This follows for the causal tensor. On product states one may test one
+classical block with any $e\in c_X^*$ and the other with a fixed test.
+All such effects remain normalised by double polar closure. Varying $e$
+forces every test to have the same value on the chosen block. A nonzero
+block divided by that value belongs to $c_X$ by closure. A full-rank test
+handles zero weight. Merely asking $\bar B+\bar D$ to be total would
+miss this conditional normalisation requirement.
+
+For $W_0=0$ and $W_{n+1}=B+W_n D$, put $T_0=\id$ and
+$T_{n+1}=\bar B+T_n\bar D$. The block property and convexity make each
+$T_n$ total. By induction $W_n\sq T_n$, hence $W$ is subcausal by
+compactness. The same argument gives a structural bound for nested loops.
+For the unbounded series, every finite cost truncation is dominated by
+the corresponding finite depth expansion, by positivity of the CP links.
+
+\boxnote{This supports a primitive returning a higher-order state under the
+stated semantic assumptions. It does not require an unrestricted source
+$\mathsf{if}$ returning functions. Page 3's translation to the existing
+first-order $\mathsf{if}$ alone would not establish this extension.}
+
+\newpage
+\sect{09 \quad / \quad PROOF BOUNDARIES}{What to prove in the compiler}
+\hd{A minimal chain of theorems}
+\textbf{1. Finite prefixes.} Define a coefficient evaluator over exact CP
+matrices by recursion on syntax and cost. Prove that each finite sum is a
+subinstrument of a loop-free timeout completion. It is enough to compare
+finite Kraus expansions. Do not assume a countable sum lives in the exact
+coefficient field. A useful base case is the coefficient at cost zero, which
+may include whole loop-free alternatives of a classical conditional.
+
+\textbf{2. Exact finite rounds.} Represent a round by matrices for its return
+outcomes and a single residual. Prove the effect identity and the composition
+identities of page 5. These imply finite-prefix correctness algebraically,
+before any analytic limit. Singular residuals, empty layers and nonterminating
+programs should be tested explicitly.
+
+\textbf{3. The analytic bridge.} Embed the exact field into $\C$, prove
+monotone convergence for finite Choi matrices and relate it to the rational
+evaluation on page 7. The second embedding is needed for the exact synthesis
+argument. The quantum input is finite dimensional throughout.
+
+\textbf{4. Target separation.} Preserve the original static backend on
+loop-free programs. Use a classical controller with finite circuits for the
+new cases. Lowering exactly to a restricted gate basis needs the additional
+synthesis theorem on page 6. No existing proof about structural feedback
+alone proves progress of a program with classical iteration.
+
+\hd{Limits}
+The machine is white-box. It evaluates finite CP coefficients of the linked
+region and can be expensive in its input width. It offers no one-use oracle
+guarantee, no QC-QC inclusion theorem, and no equivalence for timing-sensitive
+observations. The problem of obtaining the same semantics by local rewriting
+of open processes with no dense matrix construction is left open.
+
+\hd{Sources and relation to prior work}
+{\small
+[1] K. Hirata and T. Tsukada, \emph{Causality in Pure Quantum Computation
+with Quantum Control}, \href{https://arxiv.org/abs/2607.15926}{arXiv:2607.15926}.
+The companion arXiv paper supplies the Q/C distinction and syntactic
+dilation. The local \texttt{weird-while/main.tex}, in particular its
+clock-retaining while theorem, motivates page 2.
+
+[2] E. Andersson and D. K. L. Oi, \emph{Binary search trees for generalized
+measurement}, \href{https://arxiv.org/abs/0712.2665}{arXiv:0712.2665}.
+Related finite sequential measurement construction. The residual recursion
+here specifies the output CP maps in addition to the probabilities.
+
+[3] B. Giles and P. Selinger, \emph{Exact synthesis of multiqubit Clifford+$T$
+circuits}, \href{https://arxiv.org/abs/1212.0506}{arXiv:1212.0506}.
+Used for the padded unitary on page 6.
+
+[4] M. Ying, L. Zhou and G. Barthe, \emph{Laws of Quantum Programming},
+\href{https://arxiv.org/abs/2412.19463}{arXiv:2412.19463}.
+Related fixed-point treatment of quantum loops.
+}
+\newpage
+\sect{10 \quad / \quad DIRECT CONSTRUCTION}{Extending a purification on demand}
+For an ordinary first-order loop with a terminating body, apply the single
+step dilation of page 2 and measure its flag. On exit, return the updated
+state. On continuation, invoke a fresh copy on that state. After $n$
+continuations the two unnormalised outcomes are $BD^n(\rho)$ and
+$D^{n+1}(\rho)$. This is local and needs no matrix inversion. The following
+construction deals with a loop whose call is inside a coherent supermap.
+
+\hd{Lemma. Two finite completions suffice for one transition}
+Use the marked expansion of page 3 at depth $n$ and stack its Kraus rows
+as one isometry. Group rows into old successes of cost $<n$, new successes
+of cost $n$, and everything else. The last group includes \emph{both}
+timeouts and completed histories over budget. Together with the preceding
+depth this gives isometries on the same input $H$,
+\[
+ U_{n-1}=\begin{bmatrix}S_{<n}\\F_n\end{bmatrix},
+ \qquad
+ U_n=\begin{bmatrix}S'_{<n}\\V_n\\ F_{n+1}\end{bmatrix}.
+\]
+Start with $F_0=I$ and no old rows. Keep the whole pending sector $F_n$,
+including its environment. Since the old successes induce the same CP map,
+$S_{<n}^\dagger S_{<n}=(S'_{<n})^\dagger S'_{<n}$. Subtraction gives
+\[
+ F_n^\dagger F_n=V_n^\dagger V_n+F_{n+1}^\dagger F_{n+1}.
+\]
+Thus on the reachable subspace there is a unique isometry
+\[
+       T_n:F_n v\longmapsto V_n v\oplus F_{n+1}v .
+\]
+Indeed, the equality preserves all inner products and makes the assignment
+independent of the representative $v$. On the orthogonal complement add a
+separate sink as on page 5. Measure only the new-success versus pending
+flag on reachable inputs. The controller constructs $U_n$ classically.
+It never applies $U_n$ to a second copy of the input. Prior successes have
+already returned, so even a change of their Kraus basis is harmless.
+
+\hd{Why keep the pending environment?}
+Suppose $F_n\ket b=\ket b\ket b$ for $b=0,1$ and the next round should
+return the identity with certainty. A controlled NOT uncomputes the second
+wire. Tracing it out first makes $\ket+$ and $\ket-$ indistinguishable,
+so no continuation could return both correctly. This restriction concerns
+the pending purification. A finished classical measurement in an ordinary
+loop may discard its private record when the future uses only the state.
+
+\boxnote{This construction uses the marked finite dilations directly.
+Page 5 replaces each $F_n$ by a smaller Gram factor with the same effect.
+Generating $T_n$ may still require global linear algebra. Reusing a compiled
+finite circuit would require a proof that it exposes the marked sectors.}
+\end{document}

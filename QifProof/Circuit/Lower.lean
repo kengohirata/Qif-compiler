@@ -245,6 +245,7 @@ def QGate.mat : (g : QGate) → Mat K (qubits g.arity) (qubits g.arity)
   | .cz => GateInterp.gmat Gate.cz
   | .swap => GateInterp.gmat Gate.swap
   | .ccx => GateInterp.gmat Gate.ccx
+  | .call i k => GateInterp.gmat (Gate.call i k)
 
 /-- `QGate.mat` is the interpretation of the structured gate. -/
 theorem QGate.mat_eq (g : QGate) :

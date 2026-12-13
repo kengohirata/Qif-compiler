@@ -15,5 +15,6 @@ import Qif.Simulate
 import Qif.ParamNames
 import Qif.Frontend
 import Qif.Channel
+import Qif.While
 import Qif.Examples.Switch
 import Qif.Examples.Regression

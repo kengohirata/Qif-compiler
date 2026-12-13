@@ -1,0 +1,2 @@
+-- HigherOrderWhile: the state of a loop must be first-order data (here Q ⊸ Q).
+def main = while (f : Q ⊸ Q) => (false ⊗ f)

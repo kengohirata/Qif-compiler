@@ -6,6 +6,7 @@ import Qif
 ```
 qifc [--dialect new|qcqc|lics] [--no-simplify] [--budget N]
      [--emit ir|flat|qasm3|qasm2|viz|svg|stats|sim] [--input SPEC] [--width N] [--out FILE]
+     [--rounds R] [--measure-sites]
      (FILE.qif | --example switch)
 ```
 
@@ -24,6 +25,13 @@ The printers are trusted code in the library:
 * `sim`: exact simulation over `ℚ(ζ₈)`: without `--input`, the Choi matrix; with `--input SPEC`,
   the output state, outcome probabilities and per-qubit marginals on a concrete input
   (`Qif.Simulate`).
+
+**Programs with `while`** (`Qif.While`): the root and the loop templates are compiled by the same
+finite pipeline (slots as opaque gates), then unfolded for the rounds `0 … R` (`--rounds R`,
+default 4) and executed on the SWAP clock: round `r` sweeps the list `L_r` and measures the
+running bit `p[0]`.  `qasm3`, `flat`, `viz`, `svg`, `stats`, `ir` and `sim` print that program;
+`sim` reports the exact halting probability of every round and the returned state.  A program
+without `while` is compiled exactly as before (no position register; `--rounds` is ignored).
 
 Wire roles: `prog` (program inputs/outputs), `alpha` (environment inputs, prepared in `|1⟩`),
 `zeta` (environment sinks, traced out), `zero` (preparation qubits `z0, z1, …` of the register
@@ -86,12 +94,16 @@ structure Opts where
   width : Option Nat := none
   /-- `--out FILE`: write the output there instead of standard output. -/
   out : Option String := none
+  /-- `--rounds R` (programs with `while`). -/
+  rounds : Option Nat := none
+  /-- `--measure-sites` (`sim` of programs with `while`). -/
+  measureSites : Bool := false
   help : Bool := false
 
 def usage : String :=
   "usage: qifc [--dialect new|qcqc|lics] [--no-simplify] [--budget N]\n" ++
   "            [--emit ir|flat|qasm3|qasm2|viz|svg|stats|sim] [--input SPEC] [--width N]\n" ++
-  "            [--out FILE] (FILE.qif | --example switch)\n" ++
+  "            [--out FILE] [--rounds R] [--measure-sites] (FILE.qif | --example switch)\n" ++
   "  --dialect D     surface dialect (default: the file's #dialect directive, else new)\n" ++
   "  --no-simplify   skip the β/mux simplification pass\n" ++
   "  --budget N      simplification budget (default 4096)\n" ++
@@ -113,6 +125,10 @@ def usage : String :=
   "  --width N       (viz) maximum line width in characters (default 100); long circuits are\n" ++
   "                  wrapped into panels\n" ++
   "  --out FILE      write the output to FILE instead of standard output\n" ++
+  "  --rounds R      (programs with while) unfold and run the rounds 0 … R of the SWAP clock\n" ++
+  "                  (default 4); round r sweeps the list L_r, then measures p[0] only\n" ++
+  "  --measure-sites (sim, programs with while) also measure the whole position register after\n" ++
+  "                  round 0 (which wait site): the destructive experiment\n" ++
   "  --example NAME  compile a built-in example instead of a file (available: switch)\n" ++
   "  --help          show this message\n" ++
   "Wire roles: prog = program input/output, alpha = environment input prepared in |1>,\n" ++
@@ -121,7 +137,7 @@ def usage : String :=
 
 /-- Options that take an argument. -/
 def argOptions : List String :=
-  ["--dialect", "--budget", "--emit", "--input", "--width", "--out", "--example"]
+  ["--dialect", "--budget", "--emit", "--input", "--width", "--out", "--example", "--rounds"]
 
 def parseArgs : List String → Opts → Except String Opts
   | [], o => .ok o
@@ -146,6 +162,11 @@ def parseArgs : List String → Opts → Except String Opts
       else parseArgs rest { o with width := some k }
     | none => .error s!"--width expects a positive number of characters, got '{n}'"
   | "--out" :: f :: rest, o => parseArgs rest { o with out := some f }
+  | "--rounds" :: n :: rest, o =>
+    match n.toNat? with
+    | some k => parseArgs rest { o with rounds := some k }
+    | none => .error s!"--rounds expects a natural number, got '{n}'"
+  | "--measure-sites" :: rest, o => parseArgs rest { o with measureSites := true }
   | "--example" :: name :: rest, o =>
     match o.source with
     | some _ => .error s!"more than one input given ('--example {name}')"
@@ -164,6 +185,8 @@ def checkOpts (o : Opts) : Except String Opts :=
     .error "--input is only used by --emit sim"
   else if o.width.isSome && o.emit != .viz then
     .error "--width is only used by --emit viz"
+  else if o.measureSites && o.emit != .sim then
+    .error "--measure-sites is only used by --emit sim"
   else .ok o
 
 def loadSource : Source → IO String
@@ -176,12 +199,41 @@ def Source.describe : Source → String
   | .file path => path
   | .example name => s!"--example {name}"
 
+/-- Default number of rounds of a program with `while`. -/
+def defaultRounds : Nat := 4
+
+/-- The text of the requested output for a program with `while`. -/
+def renderWhile (o : Opts) (src : Source) (prog : Program) (names : List String) :
+    Except String String := do
+  let opts : Options := { simplify := o.simplify, budget := o.budget }
+  let w ← While.compileWhile prog opts names
+  let R := o.rounds.getD defaultRounds
+  let pipeline := (if o.simplify then "dilate → simplify → compile" else "dilate → compile") ++
+    " (root and loop templates) → lower → unfold → SWAP clock"
+  let title := [s!"source: {src.describe}", s!"program type: {Frontend.renderTy prog.ty}",
+    s!"pipeline: {pipeline}"]
+  match o.emit with
+  | .ir => pure (While.Emit.ir prog w opts)
+  | .flat => pure (While.Emit.flat w R title)
+  | .qasm3 => pure (While.Emit.qasm3 w R title)
+  | .qasm2 => throw "qasm2: a program with while needs mid-circuit measurement and classical \
+      control of later rounds; use --emit qasm3"
+  | .viz => pure (While.Emit.viz w R title (o.width.getD 100))
+  | .svg => pure (While.Emit.svg w R title)
+  | .stats =>
+    let params := match Qasm.argLabels prog.ty names with
+      | [] => "(none)"
+      | ls => ", ".intercalate ls
+    pure (While.Emit.stats w R prog.ty params pipeline)
+  | .sim => While.Emit.simReport w R (o.input.getD "#0") o.measureSites names
+
 /-- The text of the requested output. -/
 def render (o : Opts) (src : Source) (text : String) : Except String String := do
   let prog ← match Frontend.elabProgram o.dialect text with
     | .ok p => pure p
     | .error e => throw e
   let names := Frontend.mainParamLabels text prog.ty
+  if !prog.main.whileFree then renderWhile o src prog names else
   let art ← prog.compile { simplify := o.simplify, budget := o.budget }
   let pipeline := if o.simplify then "dilate → simplify → compile → lower"
     else "dilate → compile → lower"

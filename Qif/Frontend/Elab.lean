@@ -273,6 +273,8 @@ inductive Core where
   | cif (c a₀ a₁ : Core) (pos : Pos)
   /-- A fresh instantiation of the global number `gid`. -/
   | glob (gid : Nat)
+  /-- `while (x : τ) => body`: binder `id` (the state), state type `τ`. -/
+  | whileC (id : Nat) (ty : ITy) (body : Core) (pos : Pos)
   deriving Inhabited
 
 /-- Gates by name. -/
@@ -568,6 +570,31 @@ def infer (dl : Dialect) (gs : List (Ident × Ty)) : Mode → List Local → STe
     let τa ← ofSTy m p a
     unify τa τ p "type annotation"
     pure (ct, τa, u)
+  | m, sc, .whileL pat body p =>
+    match m with
+    | .q => failE .whileInQMode p fun _ =>
+        "while is a C-mode construct and cannot be used inside embed { … }; bind the loop \
+          outside first, e.g. let f = while … in embed { … f … }"
+    | .c => do
+      -- the state binder (a pattern binds through a hidden binder, as for λ)
+      let τ ← (match pat with
+        | .var _ ann q => annTy .c q ann
+        | _ => freshMeta)
+      let i ← freshId (patName pat) pat.pos τ
+      let (cb, tb, ub) ←
+        (match pat with
+          | .var x _ _ => infer dl gs .c (⟨x, i, τ, .c⟩ :: sc) body
+          | _ => bindPat .c pat (.var i τ [] pat.pos, τ, [(i, pat.pos)]) sc
+              (fun sc' => infer dl gs .c sc' body))
+      unify (.tensor .bit τ) tb body.pos
+        "the body of while (it returns false ⊗ result to exit, or true ⊗ next state)"
+      let ub ← removeBinder i ub
+      -- the body runs again and again: it is closed except for the state
+      match ub with
+      | [] => pure (.whileC i τ cb p, .arr τ τ, [])
+      | (j, q) :: _ => failE .whileCapture q fun s => s!"the body of while may use only its \
+          state variable (and globals), but it uses {s.binderStr j}; a loop body is repeated, so \
+          it cannot capture an outer linear variable: pass it through the state instead"
 
 /-! ## Construction of intrinsic derivations -/
 
@@ -853,6 +880,22 @@ def build (st : St) (G : List GDef) : (m : Mode) → Core → BM (Built m)
     match G[g]? with
     | some d => .ok ⟨[], d.ty, .glob d.name d.body⟩
     | none => internal ⟨0, 0⟩ s!"unknown global #{g}"
+  | .c, .whileC i τ body p => do
+    match (zonk st.subst τ).toTy? with
+    | none => .error ⟨.ambiguousType, p, s!"cannot infer the state type of this while; annotate \
+        its binder, e.g. while (x : Q) => …"⟩
+    | some X =>
+      if hfo : X.fo = true then
+        if Dilate.slotShape X then do
+          let bb ← build st G .c body
+          match bb.coeTo [(i, X)] (.tensor .bit X) with
+          | some t => pure ⟨[], .arr X X, .cwhile 0 hfo t⟩
+          | none => internal p "the body of while is not over its state"
+        else .error ⟨.higherOrderWhile, p, s!"the state of while must be first-order data (built \
+          from I, Bool, Q, qreg k and ⊗), but it has type {renderTy X}"⟩
+      else .error ⟨.higherOrderWhile, p, s!"the state of while must be first-order \
+        (while-progress rule (1): x : X with X first-order), but it has type {renderTy X}; a loop \
+        cannot iterate a function"⟩
   | .c, _ => internal ⟨0, 0⟩ "a Q-mode construct in C-mode"
   | .q, _ => internal ⟨0, 0⟩ "a C-mode construct in Q-mode"
 
