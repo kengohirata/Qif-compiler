@@ -4,7 +4,7 @@ import QifProof.Linear.Mat
 # Direct sums of single-wire matrices
 
 `Mat.dsum A B : Mat K [m + n] [m' + n']` is the block-diagonal `A ⊕ B` (the sector combination of
-the optional qudit rule, `qif-machine.tex` §4, and plan §2.5).  It is functorial
+the optional qudit rule, `qif-machine.tex` §4).  It is functorial
 (`dsum_mul_dsum`, `dsum_id`), commutes with `†` (`adj_dsum`) and preserves isometries and
 unitaries.
 -/

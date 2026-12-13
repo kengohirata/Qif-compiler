@@ -10,7 +10,7 @@ qubit counts below, checked by `decide +kernel` (kernel evaluation only).  Combi
 relabelling, over every scalar type.  Without closure ancillas, the unsimplified pipeline needs
 no more qubits than the simplified one.
 
-| artifact | qubits | gates | SWAPs | max controls |
+| program | qubits | gates | SWAPs | max controls |
 |---|---|---|---|---|
 | `switchSimp` | 8 | 18 | 6 | 2 |
 | `switchRaw` | 8 | 18 | 6 | 2 |
@@ -24,7 +24,7 @@ namespace Qif.Examples.LowerTest
 open Mat
 
 /-- Executable statistics check of the lowering of a successful pipeline. -/
-def lowersWith {Γ : Ctx} {a : Ty} (e : Except String (Artifact Γ a)) (n g sw m : Nat) : Bool :=
+def lowersWith {Γ : Ctx} {a : Ty} (e : Except String (CompiledProgram Γ a)) (n g sw m : Nat) : Bool :=
   match e with
   | .error _ => false
   | .ok art =>
@@ -32,7 +32,7 @@ def lowersWith {Γ : Ctx} {a : Ty} (e : Except String (Artifact Γ a)) (n g sw m
     | .ok f => f.nQubits == n && f.gateCount == g && f.swapCount == sw && f.maxCtrls == m
     | .error _ => false
 
-theorem exists_of_lowersWith {Γ : Ctx} {a : Ty} {e : Except String (Artifact Γ a)}
+theorem exists_of_lowersWith {Γ : Ctx} {a : Ty} {e : Except String (CompiledProgram Γ a)}
     {n g sw m : Nat} (h : lowersWith e n g sw m = true) :
     ∃ art, e = .ok art ∧ ∃ f, lower art.compiled.circ = .ok f ∧ f.nQubits = n ∧
       f.gateCount = g ∧ f.swapCount = sw ∧ f.maxCtrls = m := by

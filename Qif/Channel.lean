@@ -4,7 +4,7 @@ import Qif.Sim
 /-!
 # Exact channel extraction from compiled programs
 
-For an `Artifact Γ a` (a dilated, possibly simplified, compiled C-mode derivation) the compiled
+For an `CompiledProgram Γ a` (a dilated, possibly simplified, compiled C-mode derivation) the compiled
 circuit has
 
 * inputs  `Γ♯⁺ ++ α₁ … α_nIn ++ a♯⁻ ++ z₁ … z_p`,
@@ -57,17 +57,17 @@ structure Layout where
   nOut : Nat
   deriving Repr
 
-namespace Artifact
+namespace CompiledProgram
 
-/-- The layout of an artifact. -/
-def layout (art : Artifact Γ a) : Layout :=
+/-- The layout of a compiled program. -/
+def layout (art : CompiledProgram Γ a) : Layout :=
   let gIn := (ctxPorts true (Γ.map Ty.eraseBit)).prod
   let gOut := (ctxPorts false (Γ.map Ty.eraseBit)).prod
   let aIn := (a.eraseBit.ports false).prod
   let aOut := (a.eraseBit.ports true).prod
   ⟨gIn * aIn, aIn, art.nIn, art.compiled.z, gOut * aOut, aOut, art.nOut⟩
 
-end Artifact
+end CompiledProgram
 
 namespace Layout
 
@@ -160,21 +160,21 @@ def traceSum (cols : List (Column K)) : K :=
 
 end Channel
 
-namespace Artifact
+namespace CompiledProgram
 
-/-- The columns of an artifact's channel (simulation order). -/
-def columns (art : Artifact Γ a) : List (Column K) :=
+/-- The columns of a compiled program's channel (simulation order). -/
+def columns (art : CompiledProgram Γ a) : List (Column K) :=
   Channel.columns art.layout art.compiled.circ
 
 /-- The Stinespring isometry `V|i⟩ = Σ ⟨ζ o|V|i⟩ |ζ o⟩`, column `i`, canonical order. -/
-def isometry (art : Artifact Γ a) : List (Column K) :=
+def isometry (art : CompiledProgram Γ a) : List (Column K) :=
   (art.columns (K := K)).map Channel.canon
 
-/-- The Choi matrix of an artifact's channel. -/
-def choi (art : Artifact Γ a) : List (List K) :=
+/-- The Choi matrix of a compiled program's channel. -/
+def choi (art : CompiledProgram Γ a) : List (List K) :=
   Channel.choi art.layout.dOut (art.isometry (K := K))
 
-end Artifact
+end CompiledProgram
 
 /-! ## Exact checks of compiled Q-mode terms against a target matrix -/
 

@@ -7,8 +7,7 @@ import Qif.Circuit.Gate
 block swaps, regroupings (identity on the big-endian flat index), sequential and parallel
 composition and coherent control (`mux`, control **last**).  There is **no adjoint
 constructor**: every circuit is a forward program of named gates, routing and controlled
-sub-circuits.  Its matrix semantics is `QifProof/Circuit/Semantics.lean`.  See
-`docs/architecture-plan.md` §3.
+sub-circuits.  Its matrix semantics is `QifProof/Circuit/Semantics.lean`.
 -/
 
 namespace Qif

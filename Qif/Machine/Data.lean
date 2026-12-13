@@ -18,7 +18,7 @@ Plans: `ret`, `pre(P, T)`, `post(T, P)`, `keep_k(T)` (the last `k` inputs pass t
 side outputs) and `case(T₀, T₁)` (the last input is the control and is passed to the last side
 output).  Instruction lists `P` are forward `Circ`s: nothing here can invert a circuit.
 
-Nat indices that involve arithmetic are "Forded" (an explicit equation field), so that data can
+Nat indices involving arithmetic carry explicit equality fields, so that data can
 be built at any index expression and every constructor can be matched on.
 -/
 

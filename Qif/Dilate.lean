@@ -1,7 +1,7 @@
 import Qif.Circuit.Ports
 
 /-!
-# Syntactic dilation (QC-QC arXiv paper; `docs/architecture-plan.md` §8.3)
+# Syntactic dilation (QC-QC arXiv paper)
 
 `dilate : Term .c Γ a → Dilated Γ a` turns a C-mode derivation into a pure Q-mode derivation
 

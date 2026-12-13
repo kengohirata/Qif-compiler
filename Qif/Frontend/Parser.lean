@@ -1,7 +1,7 @@
 import Qif.Frontend.Lexer
 
 /-!
-# Parser (`docs/architecture-plan.md` §10.1, §10.2 step 2)
+# Parser
 
 Recursive descent over the token list.  Every parsing function takes a `fuel` argument and is
 structurally recursive on it; the entry point supplies fuel proportional to the number of

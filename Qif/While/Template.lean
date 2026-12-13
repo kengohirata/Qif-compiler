@@ -171,8 +171,8 @@ structure WProgram where
   /-- Wire roles of the root circuit (`Qif.Qasm.annot` of its finite compilation). -/
   annot : Qasm.Annot
 
-/-- Lower a compiled template artifact. -/
-def lowerArt {Γ : Ctx} {a : Ty} (art : Artifact Γ a) : Except String FlatCircuit :=
+/-- Lower a compiled template. -/
+def lowerCompiled {Γ : Ctx} {a : Ty} (art : CompiledProgram Γ a) : Except String FlatCircuit :=
   match lower art.compiled.circ with
   | .ok f => .ok f
   | .error e => .error s!"lowering failed: {e}"
@@ -198,7 +198,7 @@ def compileStep (opts : Options) (L : LoopDef) : Except String (TCode × List Lo
   let (S, kids) := Term.renum L.body 1
   let t := stepTerm L.X L.hfo S L.body
   let art ← pipeline opts t
-  let f ← lowerArt art
+  let f ← lowerCompiled art
   let w := L.X.eraseBit.pos
   let nIn := art.nIn
   let z := art.compiled.z
@@ -230,7 +230,7 @@ def compileWhile (p : Program) (opts : Options := {}) (names : List String := []
   if !p.ctx.isEmpty then throw "while: the entry of a program with loops must be closed"
   let (main, kids) := Term.renum p.main 1
   let art ← pipeline opts main
-  let f ← lowerArt art
+  let f ← lowerCompiled art
   let (codes, ids) ← compileForest opts (p.main.size + 1) kids 0
   let argW := (p.ty.eraseBit.ports false).length
   let resW := (p.ty.eraseBit.ports true).length

@@ -6,7 +6,6 @@ import Qif.Circuit.Gate
 
 `Basis xs` is the set of basis states of the wires `xs`, as nested pairs `(i₁, (i₂, … ()))`
 (big-endian, matching the Python reference).  `bsum xs f` sums over all of them.
-See `docs/architecture-plan.md` §4.1–4.2.
 -/
 
 namespace Qif

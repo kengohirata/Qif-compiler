@@ -475,7 +475,7 @@ theorem compileQ_gates {fuel : Nat} {Γ : Ctx} {a : Ty} {t : Term .q Γ a} {c : 
 /-- **Gate provenance of the C-mode pipeline**: every gate node of the compiled list is a gate
 symbol of the compiled (dilated, possibly simplified) body. -/
 theorem pipeline_gates {opts : Options} {Γ : Ctx} {a : Ty} {t : Term .c Γ a}
-    {art : Artifact Γ a} (h : pipeline opts t = .ok art) :
+    {art : CompiledProgram Γ a} (h : pipeline opts t = .ok art) :
     ∀ g ∈ art.compiled.list.gates, g ∈ art.body.gates := by
   unfold pipeline at h
   dsimp only at h

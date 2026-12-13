@@ -4,9 +4,8 @@ import QifProof.While.Unfold
 /-!
 # Exact Kernel Verification of Interference SWITCH & `while` Clock (`while-progress.tex` §5)
 
-Lean 4.36 port of `python/check_while_clock.py` in exact `ℚ(ζ₈)` (`QOmega`), verified using
-only Lean's kernel (`decide +kernel`; no compiled evaluation is trusted and no proof is left
-open):
+Exact verification in `ℚ(ζ₈)` (`QOmega`) of the four `while`-clock examples from
+`python/check_while_clock.py`, checked by Lean's kernel (`decide +kernel`):
 
 1. **Canonical sparse state representation (`SparseState`)** with proved linear-operator
    soundness (`evalSparse`) matching exact `H` (`invSqrt2`), `X`, `Z`, controlled `delay`
@@ -23,8 +22,8 @@ open):
 -/
 
 namespace Qif
-namespace While
-namespace CheckWhileClock
+namespace Test
+namespace WhileClock
 
 local macro "qo" : tactic => `(tactic| (ext <;> (try simp) <;> grind))
 
@@ -799,6 +798,6 @@ theorem switch_measured_wait_lt_unmeasured :
     (switchMeasuredWaitPlus 8).a < (summaryTotals .switch 8).2.1.a := by
   decide +kernel
 
-end CheckWhileClock
-end While
+end WhileClock
+end Test
 end Qif

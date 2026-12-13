@@ -417,7 +417,7 @@ theorem compileStep_pipeline {opts : Options} {L : LoopDef} {c : TCode} {kids : 
   | error e => simp [hp, bind, Except.bind] at h
   | ok art =>
     simp only [hp, bind, Except.bind] at h
-    cases hl : lowerArt art with
+    cases hl : lowerCompiled art with
     | error e => simp [hl] at h
     | ok f =>
       simp only [hl] at h
@@ -427,7 +427,7 @@ theorem compileStep_pipeline {opts : Options} {L : LoopDef} {c : TCode} {kids : 
         · cases h
         · simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
           rcases h with ⟨rfl, rfl⟩
-          unfold lowerArt at hl
+          unfold lowerCompiled at hl
           cases hl' : lower art.compiled.circ with
           | error e => simp [hl'] at hl
           | ok f' =>
@@ -450,7 +450,7 @@ theorem compileWhile_root_pipeline {p : Program} {opts : Options} {names : List 
     | error e => simp [hp, bind, Except.bind] at h
     | ok art =>
       simp only [hp, bind, Except.bind] at h
-      cases hl : lowerArt art with
+      cases hl : lowerCompiled art with
       | error e => simp [hl] at h
       | ok f =>
         simp only [hl] at h
@@ -462,7 +462,7 @@ theorem compileWhile_root_pipeline {p : Program} {opts : Options} {names : List 
           · cases h
           · simp only [pure, Except.pure, Except.ok.injEq] at h
             subst h
-            unfold lowerArt at hl
+            unfold lowerCompiled at hl
             cases hl' : lower art.compiled.circ with
             | error e => simp [hl'] at hl
             | ok f' =>

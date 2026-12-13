@@ -6,7 +6,7 @@ import QifProof.Linear.Basis
 `Mat K xs ys` is a linear map from the wires `xs` to the wires `ys`, i.e. a matrix with rows
 indexed by `Basis ys` (outputs) and columns by `Basis xs` (inputs).  All definitions are
 computable, so concrete instances over `QOmega` can be checked by `decide +kernel`; all laws are
-proved for an arbitrary `Scalar K`.  See `docs/architecture-plan.md` §4.3.
+proved for an arbitrary `Scalar K`.  
 -/
 
 namespace Qif

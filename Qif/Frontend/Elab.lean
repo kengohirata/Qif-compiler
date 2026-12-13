@@ -2,7 +2,7 @@ import Qif.Frontend.Parser
 import Qif.Compiler
 
 /-!
-# Elaborator (`docs/architecture-plan.md` §10.2, steps 3–5)
+# Elaborator
 
 Two passes, both total and structurally recursive (so the kernel can run them):
 

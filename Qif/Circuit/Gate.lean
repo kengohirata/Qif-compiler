@@ -5,7 +5,6 @@ Gates are **uninterpreted forward names**.  The compiler only reads a gate's ari
 inspects a matrix and never asks for an inverse or an adjoint (there is no `Gate.adj`).  A
 meaning is supplied separately on the proof side by an arbitrary interpretation
 (`GateInterp`, `QifProof/Circuit/Gate.lean`); the standard Clifford+T matrices are one instance.
-See `docs/architecture-plan.md` §3.
 -/
 
 namespace Qif

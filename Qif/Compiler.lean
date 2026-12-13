@@ -3,7 +3,7 @@ import Qif.Simplify
 import Qif.Machine.Stack
 
 /-!
-# The compiler pipeline (`docs/architecture-plan.md` §3)
+# The compiler pipeline
 
 `C-term --dilate--> Q-term over Γ♯ α ζ --simplify?--> Q-term --prep, eval, read (machine)-->
 forward instruction list --toCircuit--> structured circuit --lower--> flat qubit circuit`.
@@ -89,7 +89,7 @@ structure Options where
   fuel : Nat := defaultFuel
 
 /-- Everything produced for a C-mode derivation `Γ ⊢ a`. -/
-structure Artifact (Γ : Ctx) (a : Ty) where
+structure CompiledProgram (Γ : Ctx) (a : Ty) where
   nIn : Nat
   nOut : Nat
   /-- The Q-mode term actually compiled (dilated, possibly simplified). -/
@@ -98,7 +98,7 @@ structure Artifact (Γ : Ctx) (a : Ty) where
 
 /-- The pipeline on a C-mode derivation. -/
 def pipeline (opts : Options := {}) {Γ : Ctx} {a : Ty} (t : Term .c Γ a) :
-    Except String (Artifact Γ a) :=
+    Except String (CompiledProgram Γ a) :=
   let d := dilate t
   let b := if opts.simplify then simplify opts.budget d.body else d.body
   match compileQ opts.fuel b with
@@ -123,7 +123,7 @@ namespace Program
 def glob? (p : Program) (name : String) (a : Ty) : Option (Term .c [] a) := p.globals.inst? name a
 
 /-- Compile a program. -/
-def compile (p : Program) (opts : Options := {}) : Except String (Artifact p.ctx p.ty) :=
+def compile (p : Program) (opts : Options := {}) : Except String (CompiledProgram p.ctx p.ty) :=
   pipeline opts p.main
 
 end Program

@@ -5,7 +5,7 @@ import Qif.Frontend.Elab
 import Qif.Frontend.Print
 
 /-!
-# The Qif surface-language frontend (`docs/architecture-plan.md` §10)
+# The Qif surface-language frontend
 
 `Qif.Frontend.elabProgram (dialect? : Option Dialect) (src : String) : Except String Program`
 lexes, parses and elaborates a source file into a `Qif.Program` (closed globals, `ctx := []`,

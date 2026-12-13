@@ -6,13 +6,12 @@ import Qif.Circuit
 # Matrix semantics of the circuit IR
 
 `Circuit.denote : Circuit xs ys → Mat K xs ys` is compositional, for an arbitrary
-interpretation `GateInterp K` of the gate names.  Headline theorems:
+interpretation `GateInterp K` of the gate names.  Main theorems:
 
 * `Circuit.denote_unitary`: under a unitary interpretation every IR circuit denotes a unitary
   (no circuit is ever inverted: the IR has no adjoint constructor).
 * `Circuit.denote_ctrl`: the derived controlled circuit is `|0⟩⟨0| ⊗ A + |1⟩⟨1| ⊗ B`.
 
-See `docs/architecture-plan.md` §6.2.
 -/
 
 namespace Qif
@@ -89,7 +88,7 @@ theorem denote_castPorts {xs' ys' : Ports} (h₁ : xs = xs') (h₂ : ys = ys') (
     (castPorts h₁ h₂ c).denote = Mat.castPorts h₁ h₂ (c.denote : Mat K xs ys) := by
   subst h₁; subst h₂; rfl
 
-/-- **T1.** Under an interpretation by unitaries (e.g. the standard Clifford+T one,
+/-- Under an interpretation by unitaries (e.g. the standard Clifford+T one,
 `Gate.unitary`), every circuit of the IR denotes a unitary matrix. -/
 theorem denote_unitary (hg : ∀ g : Gate, (GateInterp.gmat g : Mat K g.ports g.ports).Unitary) :
     {xs ys : Ports} → (c : Circuit xs ys) → (c.denote : Mat K xs ys).Unitary

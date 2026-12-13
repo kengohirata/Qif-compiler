@@ -182,7 +182,7 @@ variable {K : Type} [Scalar K] [CliffordT K]
 /-- **CPM adequacy**: the CPM semantics of a C-mode derivation is the environment-weighted
 doubled amplitude of the compiled circuit of its dilation. -/
 theorem pipeline_adequate {opts : Options} {Γ : Ctx} {a : Ty} {t : Term .c Γ a}
-    {art : Artifact Γ a} (h : pipeline opts t = .ok art) (ρ ρ' : CAsn (Γ.map Ty.eraseBit))
+    {art : CompiledProgram Γ a} (h : pipeline opts t = .ok art) (ρ ρ' : CAsn (Γ.map Ty.eraseBit))
     (β β' : Asn a.eraseBit) :
     (cpm t ρ ρ' β β' : K) = csum (env art.nIn art.nOut) (fun σ => cwt _ σ *
       ((art.compiled.circ.denote : Mat K _ _)
@@ -221,9 +221,9 @@ theorem compileQ_lower {fuel : Nat} {Γ : Ctx} {a : Ty} {t : Term .q Γ a} {c : 
   obtain ⟨f, hf⟩ := c.lower_ok
   exact ⟨f, hf, fun γ β => (lower_denote hf _ _).trans (compileQ_sem h γ β)⟩
 
-/-- **End-to-end CPM adequacy** through `dilate → (simplify) → compile → lower`. -/
+/-- **CPM adequacy** through `dilate → (simplify) → compile → lower`. -/
 theorem pipeline_lower_adequate {opts : Options} {Γ : Ctx} {a : Ty} {t : Term .c Γ a}
-    {art : Artifact Γ a} (h : pipeline opts t = .ok art) :
+    {art : CompiledProgram Γ a} (h : pipeline opts t = .ok art) :
     let Γ' := Γ.map Ty.eraseBit ++ env art.nIn art.nOut
     ∃ f, lower art.compiled.circ = .ok f ∧
       ∀ (ρ ρ' : CAsn (Γ.map Ty.eraseBit)) (β β' : Asn a.eraseBit),

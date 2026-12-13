@@ -1,7 +1,7 @@
 import Qif.Syntax
 
 /-!
-# Frontend: dialects, tokens, surface syntax and errors (`docs/architecture-plan.md` §10)
+# Frontend: dialects, tokens, surface syntax and errors
 
 The frontend is a total pipeline of structurally recursive (or fuelled) Lean functions
 
@@ -241,7 +241,7 @@ structure SProgram where
 
 /-! ## Errors -/
 
-/-- Error kinds (`docs/architecture-plan.md` §10.2 item 5, plus a few frontend-specific ones). -/
+/-- Frontend error kinds. -/
 inductive ErrKind where
   | parseError | unboundVar | linearUnused | linearDuplicate | branchResourceMismatch
   | prematureAwait | boolInQMode | measInQMode | globalInQMode | qOnlyInCMode | higherOrderCif

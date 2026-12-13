@@ -21,7 +21,7 @@ output is not verified.
 
 ## Wire roles
 
-The layout annotation (`annot`) follows the wire order of a compiled artifact:
+The layout annotation (`annot`) follows the wire order of a compiled program:
 
 * inputs  `Γ♯⁺ ++ α₁ … α_nIn ++ a♯⁻ ++ z₀ … z_{p-1}`,
 * outputs `Γ♯⁻ ++ ζ₁ … ζ_nOut ++ a♯⁺`.
@@ -110,20 +110,20 @@ def argLabels (a : Ty) (names : List String) : List String :=
 
 /-- Roles of the input wires `Γ♯⁺ ++ α ++ a♯⁻ ++ z`; `names` are optional labels of the
 `a♯⁻` ports (see `argLabels`). -/
-def inRoles (art : Artifact Γ a) (names : List String := []) : List (Role × String) :=
+def inRoles (art : CompiledProgram Γ a) (names : List String := []) : List (Role × String) :=
   ctxLabels true 0 (Γ.map Ty.eraseBit) ++
     (List.range art.nIn).map (fun k => (Role.envIn, s!"alpha{k}")) ++
     (argLabels a names).map (Role.program, ·) ++
     (List.range art.compiled.z).map (fun k => (Role.zero, s!"z{k}"))
 
 /-- Roles of the output wires `Γ♯⁻ ++ ζ ++ a♯⁺`. -/
-def outRoles (art : Artifact Γ a) : List (Role × String) :=
+def outRoles (art : CompiledProgram Γ a) : List (Role × String) :=
   ctxLabels false 0 (Γ.map Ty.eraseBit) ++
     (List.range art.nOut).map (fun k => (Role.envOut, s!"zeta{k}")) ++
     (portLabels "ret" (a.eraseBit.ports true)).map (Role.program, ·)
 
 /-- Attach the qubits of each wire to its role (extra wires, which do not occur for a lowered
-artifact, are labelled `wire`). -/
+compiled program, are labelled `wire`). -/
 def attach : List (Role × String) → List (List Nat) → List WireInfo
   | (r, l) :: rs, q :: qs => ⟨r, l, q⟩ :: attach rs qs
   | [], q :: qs => ⟨.program, "wire", q⟩ :: attach [] qs
@@ -131,11 +131,11 @@ def attach : List (Role × String) → List (List Nat) → List WireInfo
 
 /-- **The layout annotation** of `f = lower art.compiled.circ`; `names` are optional labels of
 the parameters of `main` (see `argLabels`). -/
-def annot (art : Artifact Γ a) (f : FlatCircuit) (names : List String := []) : Annot :=
+def annot (art : CompiledProgram Γ a) (f : FlatCircuit) (names : List String := []) : Annot :=
   { inputs := attach (inRoles art names) f.inputWires,
     outputs := attach (outRoles art) f.outputWires }
 
-/-- A plain annotation (every wire a program wire), for circuits that are not artifacts. -/
+/-- A plain annotation (every wire a program wire), for unannotated flat circuits. -/
 def plainAnnot (f : FlatCircuit) : Annot :=
   { inputs := attach [] f.inputWires, outputs := attach [] f.outputWires }
 

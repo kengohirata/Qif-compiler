@@ -5,7 +5,7 @@ import Qif.Examples.Switch
 /-!
 # Exact simulation of a compiled program on a concrete input (driver code, no proof)
 
-`qifc --emit sim --input SPEC` runs the synthesized channel of an `Artifact` on a concrete
+`qifc --emit sim --input SPEC` runs the synthesized channel of an `CompiledProgram` on a concrete
 program input, with every environment input `α` in `|1⟩`, every preparation qubit `z` (the zero
 inputs of the register injections) in `|0⟩` and every environment sink `ζ` traced out.  All arithmetic is exact in `ℚ(ζ₈) = ℚ(√2, i)` (`QOmega`).
 
@@ -13,9 +13,9 @@ inputs of the register injections) in `|0⟩` and every environment sink `ζ` tr
   the order of the `prog` input wires of the OpenQASM output) or a computational basis state
   `#k` of the whole program-input register.  Its density matrix `ρ_in` is rational.
 * `ρ_out = Σ_{i,j} ρ_in[i,j] · Tr_ζ(V|i⟩⟨j|V†)`, with the columns `V|i⟩` of the
-  Stinespring isometry computed exactly by the sparse simulator (`Artifact.isometry`).
+  Stinespring isometry computed exactly by the sparse simulator (`CompiledProgram.isometry`).
 * Cross-check: the same matrix through the Choi matrix, `ρ_out = Tr_in[(ρ_inᵀ ⊗ I) J]`
-  (`Artifact.choi`), and, for programs of type `(Q ⊗ Q) ⊸ Q ⊗ Q` on the input `+0`,
+  (`CompiledProgram.choi`), and, for programs of type `(Q ⊗ Q) ⊸ Q ⊗ Q` on the input `+0`,
   `Examples.plusProb` (the figure of merit of the SWITCH test).
 
 The report prints `ρ_out` (exact entries), the computational-basis outcome probabilities, and the
@@ -320,7 +320,7 @@ def inputState (spec : String) (sp : Spec) (inS : Side) (dIn : Nat) :
 names of `main`'s parameters, `an?` the wire annotation when the circuit was lowered (for the
 physical qubit numbers), `plusCheck` enables the `Examples.plusProb` cross-check (programs of
 type `(Q ⊗ Q) ⊸ Q ⊗ Q`). -/
-def simulate (art : Artifact Γ a) (names : List String) (spec : String)
+def simulate (art : CompiledProgram Γ a) (names : List String) (spec : String)
     (an? : Option Qasm.Annot) (plusCheck : Bool) : Except String String := do
   let sp ← parseSpec spec
   let L := art.layout
@@ -417,7 +417,7 @@ def simulate (art : Artifact Γ a) (names : List String) (spec : String)
 
 /-- The report of `--emit sim` without `--input`: the exact Choi matrix (plus
 `Examples.plusProb` for programs of type `(Q ⊗ Q) ⊸ Q ⊗ Q`). -/
-def choiReport (art : Artifact Γ a) (plusCheck : Bool) : String :=
+def choiReport (art : CompiledProgram Γ a) (plusCheck : Bool) : String :=
   let cols := art.isometry (K := QOmega)
   let ch := Channel.choi art.layout.dOut cols
   "\n".intercalate (

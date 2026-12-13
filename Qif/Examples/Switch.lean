@@ -71,11 +71,11 @@ def switchC : Term .c [Q, Q] (.tensor Q Q) :=
 def switchProgram : Program := { globals, ctx := [Q, Q], ty := .tensor Q Q, main := switchC }
 
 /-- `dilate → compile` (no simplification: three higher-order closures). -/
-def switchRaw : Except String (Artifact [Q, Q] (.tensor Q Q)) :=
+def switchRaw : Except String (CompiledProgram [Q, Q] (.tensor Q Q)) :=
   pipeline { simplify := false } switchC
 
 /-- `dilate → simplify → compile` (no closures). -/
-def switchSimp : Except String (Artifact [Q, Q] (.tensor Q Q)) :=
+def switchSimp : Except String (CompiledProgram [Q, Q] (.tensor Q Q)) :=
   pipeline { simplify := true } switchC
 
 open CliffordT in

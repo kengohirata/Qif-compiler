@@ -2,7 +2,7 @@ import QifProof.Circuit.Semantics
 import Qif.Algebra.QOmega
 
 /-!
-# `muxGate`: phase-exact correctness (T3)
+# `muxGate`: phase-exact correctness
 
 `muxOf a₀ a₁ : Circuit (2 :: xs) (xs ++ [2])` takes the control first and returns it last.
 We prove, for arbitrary arms and with no phase normalisation:
@@ -46,7 +46,7 @@ def plus : Vec K [2] := invSqrt2 •ₘ (qket 0 + qket 1)
 
 namespace Circuit
 
-/-- **T3 (full matrix).** `muxOf a₀ a₁ = (a₀ ⊗ |0⟩⟨0| + a₁ ⊗ |1⟩⟨1|) ∘ SWAP`, control last. -/
+/-- **Full matrix.** `muxOf a₀ a₁ = (a₀ ⊗ |0⟩⟨0| + a₁ ⊗ |1⟩⟨1|) ∘ SWAP`, control last. -/
 theorem muxOf_denote (a0 a1 : Circuit xs xs) :
     (muxOf a0 a1).denote =
       (Mat.mux a0.denote a1.denote ⬝ bswapMat [2] xs : Mat K (2 :: xs) (xs ++ [2])) := by
@@ -54,7 +54,7 @@ theorem muxOf_denote (a0 a1 : Circuit xs xs) :
     ite_true]
   rw [Mat.mul_assoc, Mat.ctrlFirst_mul_ctrlFirst, Mat.id_mul, Mat.mul_id, Mat.bswap_ctrlFirst]
 
-/-- **T3 (entries).** `⟨y, c'| muxOf a₀ a₁ |c, x⟩ = δ_{c c'} ⟨y| a_c |x⟩`, exactly. -/
+/-- **Entries.** `⟨y, c'| muxOf a₀ a₁ |c, x⟩ = δ_{c c'} ⟨y| a_c |x⟩`, exactly. -/
 theorem muxOf_apply (a0 a1 : Circuit xs xs) (y x : Basis xs) (c' c : Fin 2) :
     (muxOf a0 a1).denote (Basis.append y ((c', ()) : Basis [2])) ((c, x) : Basis (2 :: xs)) =
       (if c' = c then (if c = 0 then a0.denote y x else a1.denote y x) else 0 : K) := by
@@ -63,7 +63,7 @@ theorem muxOf_apply (a0 a1 : Circuit xs xs) (y x : Basis xs) (c' c : Fin 2) :
     (Basis.bswap (Basis.append (xs := [2]) ((c, ()) : Basis [2]) x)) = _
   rw [Basis.bswap_append, Mat.mux_apply]
 
-/-- **T3 (basis control).** `|c⟩ ⊗ |ψ⟩ ↦ (a_c |ψ⟩) ⊗ |c⟩` for every state `ψ`. -/
+/-- **Basis control.** `|c⟩ ⊗ |ψ⟩ ↦ (a_c |ψ⟩) ⊗ |c⟩` for every state `ψ`. -/
 theorem muxOf_ket (a0 a1 : Circuit xs xs) (c : Fin 2) (ψ : Vec K xs) :
     (muxOf a0 a1).denote ⬝ (qket c ⊗ₖ ψ) =
       (if c = 0 then a0.denote ⬝ ψ else a1.denote ⬝ ψ) ⊗ₖ qket c := by
@@ -74,7 +74,7 @@ theorem muxOf_ket (a0 a1 : Circuit xs xs) (c : Fin 2) (ψ : Vec K xs) :
   rw [Mat.add_mul, kron_mul_kron, kron_mul_kron, proj_mul_qket, proj_mul_qket]
   rcases fin2_cases c with rfl | rfl <;> simp
 
-/-- **T3 (superposition, relative phase).**
+/-- **Superposition (relative phase).**
 `|+⟩ ⊗ |ψ⟩ ↦ (1/√2)(a₀|ψ⟩ ⊗ |0⟩ + a₁|ψ⟩ ⊗ |1⟩)`. -/
 theorem muxOf_plus (a0 a1 : Circuit xs xs) (ψ : Vec K xs) :
     (muxOf a0 a1).denote ⬝ (plus ⊗ₖ ψ) =
@@ -86,7 +86,7 @@ theorem muxOf_plus (a0 a1 : Circuit xs xs) (ψ : Vec K xs) :
 
 /-! ### The gate instance `muxGate` -/
 
-/-- **T3 for gates (full matrix).** -/
+/-- **Gates (full matrix).** -/
 theorem muxGate_denote (g0 g1 : Gate) (h : g1.ports = g0.ports) :
     (muxGate g0 g1 h).denote = (Mat.mux g0.mat (Mat.castPorts h h g1.mat) ⬝
       bswapMat [2] g0.ports : Mat K (2 :: g0.ports) (g0.ports ++ [2])) := by
@@ -94,7 +94,7 @@ theorem muxGate_denote (g0 g1 : Gate) (h : g1.ports = g0.ports) :
   rw [denote_castPorts] at this
   exact this
 
-/-- **T3 for gates (entries)**: `⟨y, c'| muxGate g₀ g₁ |c, x⟩ = δ_{c c'} ⟨y| g_c |x⟩`. -/
+/-- **Gates (entries)**: `⟨y, c'| muxGate g₀ g₁ |c, x⟩ = δ_{c c'} ⟨y| g_c |x⟩`. -/
 theorem muxGate_apply (g0 g1 : Gate) (h : g1.ports = g0.ports) (y x : Basis g0.ports)
     (c' c : Fin 2) :
     (muxGate g0 g1 h).denote (Basis.append y ((c', ()) : Basis [2])) ((c, x) : Basis (2 :: _)) =
@@ -103,7 +103,7 @@ theorem muxGate_apply (g0 g1 : Gate) (h : g1.ports = g0.ports) (y x : Basis g0.p
   rw [denote_castPorts] at this
   exact this
 
-/-- **T3 for gates (basis control)**: `|c⟩|ψ⟩ ↦ (g_c|ψ⟩)|c⟩`. -/
+/-- **Gates (basis control)**: `|c⟩|ψ⟩ ↦ (g_c|ψ⟩)|c⟩`. -/
 theorem muxGate_ket (g0 g1 : Gate) (h : g1.ports = g0.ports) (c : Fin 2) (ψ : Vec K g0.ports) :
     (muxGate g0 g1 h).denote ⬝ (qket c ⊗ₖ ψ) =
       (if c = 0 then g0.mat ⬝ ψ else Mat.castPorts h h g1.mat ⬝ ψ) ⊗ₖ
@@ -112,7 +112,7 @@ theorem muxGate_ket (g0 g1 : Gate) (h : g1.ports = g0.ports) (c : Fin 2) (ψ : V
   rw [denote_castPorts] at this
   exact this
 
-/-- **T3 for gates (superposition)**: relative phases between the arms are kept exactly. -/
+/-- **Gates (superposition)**: relative phases between the arms are kept exactly. -/
 theorem muxGate_plus (g0 g1 : Gate) (h : g1.ports = g0.ports) (ψ : Vec K g0.ports) :
     (muxGate g0 g1 h).denote ⬝ (plus ⊗ₖ ψ) =
       invSqrt2 •ₘ ((g0.mat ⬝ ψ) ⊗ₖ qket 0 +
@@ -136,7 +136,7 @@ private theorem castPorts_trans {a b c : Ports} (h₁ : a = b) (h₂ : b = c) (A
     Mat.castPorts h₂ h₂ (Mat.castPorts h₁ h₁ A) = Mat.castPorts (h₁.trans h₂) (h₁.trans h₂) A := by
   subst h₁; subst h₂; rfl
 
-/-- **T3, single-qubit arms, as a castless `4 × 4` matrix**: for one-qubit gates `g₀ g₁`,
+/-- **Single-qubit arms, as a castless `4 × 4` matrix**: for one-qubit gates `g₀ g₁`,
 `muxGate g₀ g₁ = (g₀ ⊗ |0⟩⟨0| + g₁ ⊗ |1⟩⟨1|) ∘ SWAP` on `[2,2]`, control first in, last out. -/
 theorem muxGate_denote_qubit (g0 g1 : Gate) (h0 : g0.ports = [2]) (h1 : g1.ports = [2]) :
     Mat.castPorts (congrArg (2 :: ·) h0) (congrArg (· ++ [2]) h0)

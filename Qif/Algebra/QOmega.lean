@@ -6,7 +6,6 @@ import Qif.Algebra.Scalar
 An element is `a + b ω + c ω² + d ω³` with `ω = e^{iπ/4}`, `ω⁴ = −1` and `a b c d : ℚ`.
 Multiplication is polynomial multiplication modulo `x⁴ + 1`; conjugation is `ω ↦ ω⁷ = −ω³`.
 Equality is structural, hence decidable, and `decide +kernel` evaluates it.
-See `docs/architecture-plan.md` §3.
 -/
 
 namespace Qif
@@ -18,11 +17,6 @@ namespace Qif
   c : Rat
   d : Rat
   deriving DecidableEq, Repr
-
-/-- Alias used in the milestone description. -/
-abbrev Qzeta8 := QOmega
-/-- Alias: the algebraic complex numbers used for exact simulation. -/
-abbrev AlgC := QOmega
 
 namespace QOmega
 
@@ -55,7 +49,7 @@ def conj (x : QOmega) : QOmega := ⟨x.a, -x.d, -x.c, -x.b⟩
 /-- The embedding `ℚ → ℚ(ζ₈)`. -/
 def ofRat (q : Rat) : QOmega := ⟨q, 0, 0, 0⟩
 
-/-! ### Component lemmas (one `OfNat` family only, see plan §3.3) -/
+/-! ### Component lemmas -/
 
 @[simp] theorem ofNat_a (n : Nat) : (OfNat.ofNat n : QOmega).a = (n : Rat) := rfl
 @[simp] theorem ofNat_b (n : Nat) : (OfNat.ofNat n : QOmega).b = 0 := rfl

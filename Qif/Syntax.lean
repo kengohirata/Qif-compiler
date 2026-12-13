@@ -1,7 +1,7 @@
 import Qif.Circuit.Gate
 
 /-!
-# Intrinsically typed syntax (`docs/architecture-plan.md` §5)
+# Intrinsically typed syntax
 
 `Term m Γ a` is a derivation of `Γ ⊢_m a`.  Variables are positions of the ordered context
 `Γ`; every rule with several premises records with a `Split` (data, in `Type`) exactly which
@@ -304,7 +304,7 @@ def size {m : Mode} {Γ : Ctx} {a : Ty} : Term m Γ a → Nat
   | app _ t u | pair _ t u | letUnit _ t u | letPair _ t u | seq _ t u => t.size + u.size + 1
   | letSeq _ _ t u v | mux _ t u v | cif _ _ t u v => t.size + u.size + v.size + 1
 
-/-- `true` iff no measured `while` occurs (finite programs: the Phase 1 compiler applies). -/
+/-- `true` iff no measured `while` occurs (finite programs without loops). -/
 def whileFree {m : Mode} {Γ : Ctx} {a : Ty} : Term m Γ a → Bool
   | var .. | unit | gate _ | inj .. | cast .. | meas | bconst _ | ket _ => true
   | exch _ t | lam t | awaitQ _ t | expose _ t | assocL t | assocR t | interch t | embed _ _ t

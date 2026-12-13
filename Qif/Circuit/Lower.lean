@@ -6,7 +6,6 @@ import Qif.Circuit
 `lower c` turns a structured circuit `c : Circuit xs ys` (all wires of power-of-two dimension)
 into a `FlatCircuit`: a list of multi-controlled qubit gates on `n` physical qubits
 (`xs.prod = 2ⁿ`), together with the physical qubits that carry the input and the output wires.
-See `docs/architecture-plan.md` §6.5.
 
 * A wire of dimension `2ᵏ` is `k` qubits, most significant bit first (big-endian, matching
   `Basis.flat`); a wire of dimension `1` has no qubit.  Any other dimension is reported as an
@@ -24,7 +23,7 @@ See `docs/architecture-plan.md` §6.5.
   permutation.
 
 The lowering is total (`Except`, structural recursion).  Its correctness theorem is
-`Qif.lower_denote` / `Qif.lower_run` in `QifProof/Circuit/Lower.lean` (T5 of the flat backend):
+`Qif.lower_denote` / `Qif.lower_run` in `QifProof/Circuit/Lower.lean`:
 the flat semantics equals `Circuit.denote c` up to the qubit relabelling.
 -/
 

@@ -7,7 +7,7 @@ import Qif.Circuit.Ports
 All routing is generated forward from block swaps (`bswap`), parallel identities and `recast`.
 `recast h` is a `regroup` along a port-list equality: it denotes the identity and is free in
 simulation (the flat index does not change).  No routing circuit is ever obtained by inverting
-another one.  See `docs/architecture-plan.md` §3.
+another one.
 -/
 
 namespace Qif

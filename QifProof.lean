@@ -39,7 +39,7 @@ import QifProof.Test.Frontend
 import QifProof.While.GradedLoop
 import QifProof.While.Clock
 import QifProof.While.Unfold
-import QifProof.While.CheckWhileClock
+import QifProof.Test.WhileClock
 import QifProof.While.Progress
 import QifProof.While.Adequacy
 import QifProof.While.Bridge

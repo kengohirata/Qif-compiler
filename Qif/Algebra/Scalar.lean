@@ -4,7 +4,7 @@
 All of the linear algebra and every semantic theorem is stated over an arbitrary `K` with a
 `Scalar` structure (a commutative ring with an involutive conjugation and a `ℚ`-algebra map),
 optionally with a primitive eighth root of unity (`CliffordT`).  The executable instance is
-`QOmega = ℚ(ζ₈)` (`Qif/Algebra/QOmega.lean`).  See `docs/architecture-plan.md` §3.3.
+`QOmega = ℚ(ζ₈)` (`Qif/Algebra/QOmega.lean`).
 -/
 
 namespace Qif

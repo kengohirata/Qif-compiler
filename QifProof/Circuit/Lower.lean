@@ -3,7 +3,7 @@ import Qif.Algebra.QOmega
 import Qif.Circuit.Lower
 
 /-!
-# Correctness of the flat lowering (T5 of the backend)
+# Correctness of the flat lowering
 
 **Flat semantics.**  A computational-basis configuration of the physical qubits is a map
 `Cfg = Nat → Bool`; a state is an amplitude function `Cfg → K`.  A flat gate with controls `C`
@@ -18,7 +18,7 @@ significant).  The gate matrices are those of an arbitrary gate interpretation
 `[CliffordT K]` (the trusted `Gate.mat` for the standard one): the lowering never looks inside a
 gate.
 
-**Headline theorems** (generic scalars and gates `[Scalar K] [CliffordT K]`):
+**Main theorems** (generic scalars and gates `[Scalar K] [CliffordT K]`):
 
 * `Qif.lower_run`: if `lower c = .ok f`, then for every amplitude function `ψ` (arbitrary
   spectators, arbitrary entanglement) and every output basis state `y`,
@@ -31,7 +31,7 @@ gate.
 * `Qif.denote_eq_of_sameLowering`: if the executable check `sameLowering c₁ c₂` succeeds, then
   `⟦c₁⟧ = ⟦c₂⟧` over every scalar type (equivalence certificates checked by `decide +kernel`).
 
-Sanity checks at the end: `lower_muxXH` / `muxXHFlat_denote` (kernel check over `ℚ(ζ₈)` that
+Concrete checks: `lower_muxXH` / `muxXHFlat_denote` (kernel check over `ℚ(ζ₈)` that
 the two semantics agree on `mux X H`) and `lower_swapH` / `swapHFlat_denote` (`SWAP ; (H ⊗ I)`
 lowers to the single gate `H q1`: the SWAP is a free relabelling).
 
@@ -917,9 +917,9 @@ theorem lowerAux_spec {xs ys : Ports} (c : Circuit xs ys) :
 
 end Spec
 
-/-! ## Headline theorems -/
+/-! ## Main theorems -/
 
-section Headline
+section Main
 variable {K : Type} [Scalar K] [CliffordT K]
 
 /-- Unfolding `lower`: the invariant holds for the whole circuit on the layout `0 … n-1`. -/
@@ -942,7 +942,7 @@ theorem lower_spec {xs ys : Ports} {c : Circuit xs ys} {f : FlatCircuit} (h : lo
     rw [List.length_range]; exact portBits_spec hn
   exact ⟨rfl, rfl, rfl, portBits_spec hn, lowerAux_spec c hl List.nodup_range hP⟩
 
-/-- **T5 (flat lowering), action form.**  If `lower c = .ok f`, then for every amplitude
+/-- **Flat lowering, action form.**  If `lower c = .ok f`, then for every amplitude
 function `ψ` on all qubits (arbitrary spectator qubits, arbitrary entanglement), every
 configuration `σ` of the qubits outside the layouts and every output basis state `y`:
 `(f ψ)(σ[outputs := y]) = Σₓ ⟨y|⟦c⟧|x⟩ · ψ(σ[inputs := x])`. -/
@@ -952,7 +952,7 @@ theorem lower_run {xs ys : Ports} {c : Circuit xs ys} {f : FlatCircuit} (h : low
       bsum xs (fun x => (c.denote : Mat K xs ys) y x * ψ (writeN f.inputs (Basis.flat x) σ)) :=
   (lower_spec h).2.2.2.2.2 ψ σ y
 
-/-- **T5, layout.**  The inputs are the qubits `0 … n-1`, the outputs a permutation of them,
+/-- **Flat lowering, layout.**  The inputs are the qubits `0 … n-1`, the outputs a permutation of them,
 the wire dimensions multiply to `2ⁿ`, and every gate acts on distinct qubits `< n`. -/
 theorem lower_layout {xs ys : Ports} {c : Circuit xs ys} {f : FlatCircuit}
     (h : lower c = .ok f) :
@@ -1004,7 +1004,7 @@ theorem place_iff {ys : Ports} {n : Nat} {L : List Nat} (hL : L.Perm (List.range
     rw [flat_regroup, e]
     exact readQ_writeN n List.nodup_range List.length_range b _
 
-/-- **T5 (flat lowering), matrix entries.**  If `lower c = .ok f`, the `2ⁿ × 2ⁿ` matrix of the
+/-- **Flat lowering, matrix entries.**  If `lower c = .ok f`, the `2ⁿ × 2ⁿ` matrix of the
 flat circuit, between the basis states that carry `y` on the output layout and `x` on the input
 layout, is the entry `⟨y|⟦c⟧|x⟩` of the structured semantics. -/
 theorem lower_denote {xs ys : Ports} {c : Circuit xs ys} {f : FlatCircuit} (h : lower c = .ok f)
@@ -1034,7 +1034,7 @@ theorem lower_denote {xs ys : Ports} {c : Circuit xs ys} {f : FlatCircuit} (h : 
       simp [hx', hne]
   simp only [e, bsum_ite_eq]
 
-/-- **T5 (flat lowering), matrix form.**  If `lower c = .ok f`, then
+/-- **Flat lowering, matrix form.**  If `lower c = .ok f`, then
 `⟦f⟧ = P_out ⬝ ⟦c⟧ ⬝ P_in†`, where `P_in`, `P_out` are the permutation matrices placing the
 input and output wires on their qubits: the flat circuit is the structured one up to the
 qubit relabelling. -/
@@ -1079,9 +1079,9 @@ theorem denote_eq_of_sameLowering {xs ys : Ports} {c₁ c₂ : Circuit xs ys}
     exact lower_denote_congr h₁ h₂
   · cases h
 
-end Headline
+end Main
 
-/-! ## Sanity checks -/
+/-! ## Concrete checks -/
 
 /-- `mux X H` (control last) lowers to `negctrl X; ctrl H` on the identity layout. -/
 def muxXHFlat : FlatCircuit :=

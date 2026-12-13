@@ -2,7 +2,7 @@ import Qif.Circuit
 import Qif.Algebra.Scalar
 
 /-!
-# Exact sparse simulation of the circuit IR (`docs/architecture-plan.md` §6.6)
+# Exact sparse simulation of the circuit IR
 
 A state is a sparse list of `(flat big-endian index, amplitude)` entries over an exact scalar
 field (`QOmega` in tests).  `Sim.run c L v` applies `c` to the **middle

@@ -1,7 +1,7 @@
 import Qif.Frontend.AST
 
 /-!
-# Lexer (`docs/architecture-plan.md` §10.2, step 1)
+# Lexer
 
 The source string is read as its UTF-8 bytes (`String.toByteArray`), decoded to code points by a
 structurally recursive decoder, and tokenised with fuel equal to the input length (every step

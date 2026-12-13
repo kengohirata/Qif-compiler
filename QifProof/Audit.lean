@@ -14,13 +14,13 @@ import QifProof.Test.Lower
 import QifProof.Test.SeqProgress
 import QifProof.Test.Frontend
 import QifProof.While.Bridge
-import QifProof.While.CheckWhileClock
+import QifProof.Test.WhileClock
 import QifProof.Test.While
 
 /-!
 # Trusted-base audit
 
-Every headline theorem and every kernel-checked test depends only on the three standard axioms
+Every main theorem and every kernel-checked test depends only on the three standard axioms
 of Lean (`propext`, `Classical.choice`, `Quot.sound`) or a subset of them: no placeholder for an
 unfinished proof, no user-declared postulate and no `Lean.ofReduceBool` (no compiled evaluation
 is trusted).  `#guard_msgs` makes `lake build` fail if this ever changes.
@@ -616,7 +616,7 @@ is trusted).  `#guard_msgs` makes `lake build` fail if this ever changes.
 #guard_msgs in
 #print axioms Qif.Compiled.lower_ok
 
-/-! ## Headline theorems: semantics preservation and CPM adequacy (unconditional) -/
+/-! ## Main theorems: semantics preservation and CPM adequacy (unconditional) -/
 
 /-- info: 'Qif.normalize_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -658,7 +658,7 @@ is trusted).  `#guard_msgs` makes `lake build` fail if this ever changes.
 #guard_msgs in
 #print axioms Qif.pipeline_lower_adequate
 
-/-! ## Headline theorems: dagger-freeness (gate provenance) -/
+/-! ## Main theorems: dagger-freeness (gate provenance) -/
 
 /-- info: 'Qif.Runs.sound_gen' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -990,81 +990,79 @@ is trusted).  `#guard_msgs` makes `lake build` fail if this ever changes.
 #guard_msgs in
 #print axioms Qif.While.compileWhile_root_pipeline
 
-/-! ## Measured `while`: kernel-checked benchmarks (`QifProof/While/CheckWhileClock.lean`), kernel-checked -/
+/-! ## Measured `while`: kernel-checked benchmarks (`QifProof/Test/WhileClock.lean`) -/
 
-/-- info: 'Qif.While.CheckWhileClock.evalSparse_mergeAdd' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Qif.Test.WhileClock.evalSparse_mergeAdd' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms Qif.While.CheckWhileClock.evalSparse_mergeAdd
+#print axioms Qif.Test.WhileClock.evalSparse_mergeAdd
 
-/-- info: 'Qif.While.CheckWhileClock.evalSparse_normalizeTerms' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Qif.Test.WhileClock.evalSparse_normalizeTerms' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms Qif.While.CheckWhileClock.evalSparse_normalizeTerms
+#print axioms Qif.Test.WhileClock.evalSparse_normalizeTerms
 
-/-- info: 'Qif.While.CheckWhileClock.evalSparse_stepInstr' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Qif.Test.WhileClock.evalSparse_stepInstr' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms Qif.While.CheckWhileClock.evalSparse_stepInstr
+#print axioms Qif.Test.WhileClock.evalSparse_stepInstr
 
-/-- info: 'Qif.While.CheckWhileClock.distinctSites_switch_8' does not depend on any axioms -/
+/-- info: 'Qif.Test.WhileClock.distinctSites_switch_8' does not depend on any axioms -/
 #guard_msgs in
-#print axioms Qif.While.CheckWhileClock.distinctSites_switch_8
+#print axioms Qif.Test.WhileClock.distinctSites_switch_8
 
-/-- info: 'Qif.While.CheckWhileClock.switch_check_8' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Qif.Test.WhileClock.switch_check_8' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms Qif.While.CheckWhileClock.switch_check_8
+#print axioms Qif.Test.WhileClock.switch_check_8
 
-/-- info: 'Qif.While.CheckWhileClock.two_check_8' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Qif.Test.WhileClock.two_check_8' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms Qif.While.CheckWhileClock.two_check_8
+#print axioms Qif.Test.WhileClock.two_check_8
 
-/-- info: 'Qif.While.CheckWhileClock.nested_check_8' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Qif.Test.WhileClock.nested_check_8' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms Qif.While.CheckWhileClock.nested_check_8
+#print axioms Qif.Test.WhileClock.nested_check_8
 
-/-- info: 'Qif.While.CheckWhileClock.mixed_check_8' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Qif.Test.WhileClock.mixed_check_8' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms Qif.While.CheckWhileClock.mixed_check_8
+#print axioms Qif.Test.WhileClock.mixed_check_8
 
-/-- info: 'Qif.While.CheckWhileClock.switch_plus_1' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Qif.Test.WhileClock.switch_plus_1' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms Qif.While.CheckWhileClock.switch_plus_1
+#print axioms Qif.Test.WhileClock.switch_plus_1
 
-/-- info: 'Qif.While.CheckWhileClock.switch_plus_3' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Qif.Test.WhileClock.switch_plus_3' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms Qif.While.CheckWhileClock.switch_plus_3
+#print axioms Qif.Test.WhileClock.switch_plus_3
 
-/-- info: 'Qif.While.CheckWhileClock.switch_plus_5' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Qif.Test.WhileClock.switch_plus_5' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms Qif.While.CheckWhileClock.switch_plus_5
+#print axioms Qif.Test.WhileClock.switch_plus_5
 
-/-- info: 'Qif.While.CheckWhileClock.switch_plus_7' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Qif.Test.WhileClock.switch_plus_7' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms Qif.While.CheckWhileClock.switch_plus_7
+#print axioms Qif.Test.WhileClock.switch_plus_7
 
-/-- info: 'Qif.While.CheckWhileClock.switch_totals_8' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Qif.Test.WhileClock.switch_totals_8' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms Qif.While.CheckWhileClock.switch_totals_8
+#print axioms Qif.Test.WhileClock.switch_totals_8
 
-/-- info: 'Qif.While.CheckWhileClock.two_totals_8' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Qif.Test.WhileClock.two_totals_8' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms Qif.While.CheckWhileClock.two_totals_8
+#print axioms Qif.Test.WhileClock.two_totals_8
 
-/-- info: 'Qif.While.CheckWhileClock.nested_totals_8' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Qif.Test.WhileClock.nested_totals_8' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms Qif.While.CheckWhileClock.nested_totals_8
+#print axioms Qif.Test.WhileClock.nested_totals_8
 
-/-- info: 'Qif.While.CheckWhileClock.mixed_totals_8' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Qif.Test.WhileClock.mixed_totals_8' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms Qif.While.CheckWhileClock.mixed_totals_8
+#print axioms Qif.Test.WhileClock.mixed_totals_8
 
-/-- info: 'Qif.While.CheckWhileClock.switch_measured_wait_8' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Qif.Test.WhileClock.switch_measured_wait_8' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms Qif.While.CheckWhileClock.switch_measured_wait_8
+#print axioms Qif.Test.WhileClock.switch_measured_wait_8
 
-/-- info: 'Qif.While.CheckWhileClock.switch_measured_wait_lt_unmeasured' depends on axioms: [propext,
- Classical.choice,
- Quot.sound] -/
+/-- info: 'Qif.Test.WhileClock.switch_measured_wait_lt_unmeasured' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms Qif.While.CheckWhileClock.switch_measured_wait_lt_unmeasured
+#print axioms Qif.Test.WhileClock.switch_measured_wait_lt_unmeasured
 
 /-! ## Measured `while`: surface-to-clock pipeline tests (`QifProof/Test/While.lean`), kernel-checked -/
 

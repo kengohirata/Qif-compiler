@@ -28,7 +28,7 @@ example : Circuit (inputs [Q, Q] (.tensor Q Q)) (outputs [Q, Q] (.tensor Q Q)) :
 /-- Probability as a decimal string (`QOmega` with rational real part). -/
 def showProb (p : QOmega) : String := s!"{p.a}"
 
-def report (name : String) (art? : Except String (Artifact [Q, Q] (.tensor Q Q))) : IO Unit := do
+def report (name : String) (art? : Except String (CompiledProgram [Q, Q] (.tensor Q Q))) : IO Unit := do
   match art? with
   | .error e => IO.println s!"{name}: compilation FAILED: {e}"
   | .ok art =>

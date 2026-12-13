@@ -1,7 +1,7 @@
 import QifProof.Semantics.CPM
 
 /-!
-# Dilation is correct: `⟦M⟧_CPM = Tr_ζ ∘ ⟦M♯⟧_Q ∘ (− ⊗ |1…1⟩_α)` (T13)
+# Dilation adequacy: `⟦M⟧_CPM = Tr_ζ ∘ ⟦M♯⟧_Q ∘ (− ⊗ |1…1⟩_α)`
 
 For every C-mode derivation `M`, the CPM semantics of `M` equals the tensor of its syntactic
 dilation `dilate M` (`Qif/Dilate.lean`) read with every environment input `α` prepared in `|1⟩`
@@ -621,9 +621,9 @@ theorem tensor_cif {Γ Γ₀ Δ : Ctx} {a : Ty} (hfo : a.fo = true) (s : Split �
     rw [envNorm_castCtx, drain_norm]
 
 
-/-! ## T13 -/
+/-! ## Dilation adequacy -/
 
-/-- **T13** (by induction on the derivation). -/
+/-- Dilation adequacy by induction on the derivation. -/
 theorem cpm_dilateM : {m : Mode} → {Γ : Ctx} → {a : Ty} → (t : Term m Γ a) → (h : m = .c) →
     ∀ ρ ρ' β β', (cpm t ρ ρ' β β' : K) = (dilateM t h).tensor ρ ρ' β β'
   | _, _, _, .var a _, rfl, ρ, ρ', β, β' => (tensor_var a _ ρ ρ' β β').symm
@@ -657,7 +657,7 @@ theorem cpm_dilateM : {m : Mode} → {Γ : Ctx} → {a : Ty} → (t : Term m Γ 
     simp only [cpm, cpm_dilateM c rfl, cpm_dilateM t rfl, cpm_dilateM e rfl]
     exact bsum_congr fun p => Eq.symm (bsum_nil _)
 
-/-- **T13. Dilation is correct**: `⟦M⟧_CPM` is the dilated pure tensor with the environment
+/-- **Dilation adequacy**: `⟦M⟧_CPM` is the dilated pure tensor with the environment
 inputs prepared in `|1⟩` and the environment sinks traced. -/
 theorem cpm_eq_dilate {Γ : Ctx} {a : Ty} (t : Term .c Γ a) (ρ ρ' : CAsn (Γ.map Ty.eraseBit))
     (β β' : Asn a.eraseBit) : (cpm t ρ ρ' β β' : K) = (dilate t).tensor ρ ρ' β β' :=

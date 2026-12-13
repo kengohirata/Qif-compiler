@@ -1,7 +1,7 @@
 import QifProof.Semantics.Pure
 
 /-!
-# `simplify` preserves the pure semantics exactly (T12)
+# `simplify` preserves the pure semantics exactly
 
 * `Term.sem_substAt` — **positional substitution lemma**: substituting `N` for the variable
   marked by `p` contracts the variable's ports with `N`'s result ports; the context assignment is
@@ -367,7 +367,7 @@ theorem sem_simpLoop {Γ : Ctx} {a : Ty} (budget : Nat) :
 
 end Term
 
-/-- **T12: `simplify` preserves the pure denotational semantics exactly**, for every budget. -/
+/-- **`simplify` preserves the pure denotational semantics exactly**, for every budget. -/
 theorem denoteQ_simplify {Γ : Ctx} {a : Ty} (budget : Nat) (t : Term .q Γ a) :
     (denoteQ (simplify budget t) : Mat K (inputs Γ a) (outputs Γ a)) = denoteQ t :=
   denoteQ_congr fun ρ β => Term.sem_simpLoop budget 8 t ρ β

@@ -224,7 +224,7 @@ def zeroOf (simp : Bool) (src : String) : Option Nat :=
   | .ok p => (p.compile { simplify := simp }).toOption.map (·.compiled.z)
   | .error _ => none
 
-/-- `choiOf` is the Choi matrix `Artifact.choi` of the compiled program. -/
+/-- `choiOf` is the Choi matrix `CompiledProgram.choi` of the compiled program. -/
 theorem choiOf_spec (simp : Bool) (src : String) :
     choiOf simp src = (match elabCore none src with
       | .ok p => (p.compile { simplify := simp }).toOption.map (·.choi (K := QOmega))

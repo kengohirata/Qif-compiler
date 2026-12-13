@@ -5,8 +5,8 @@ import Qif.Circuit.Route
 
 `Circ k` is a first-order, dagger-free instruction list on `k` qubit wires
 (`docs/seq-progress.tex` p. 2: identities, forward names, permutations, composition, tensor
-and controlled lists).  All Nat indices are "Forded" (an explicit equation instead of a computed
-index), so the machine can build lists at whatever index expression its typing demands.
+and controlled lists).  All Nat indices carry explicit equality proofs instead of computed
+indices, so the machine can build lists at whatever index expression its typing demands.
 
 * `id k`: identity.
 * `gate g h`: the named forward gate `g` on all `k = arity g` wires.  The machine never looks

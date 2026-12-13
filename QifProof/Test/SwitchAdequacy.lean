@@ -2,7 +2,7 @@ import QifProof.Machine.Root
 import QifProof.Test.Lower
 
 /-!
-# SWITCH: unconditional end-to-end adequacy
+# SWITCH: unconditional CPM adequacy
 
 The SWITCH program is the QC-QC / LICS quantum switch of two higher-order channels
 (`Qif/Examples/Switch.lean`).  The general theorem `pipeline_lower_adequate` applies to **both**
@@ -20,8 +20,8 @@ namespace Qif.Examples.SwitchAdequacy
 
 open Qif Basis
 
-/-- The CPM semantics of `switchC` read off a flat circuit `f` (for the artifact `art`). -/
-def flatReading {K : Type} [Scalar K] [CliffordT K] (art : Artifact [Q, Q] (.tensor Q Q))
+/-- The CPM semantics of `switchC` read off a flat circuit `f` (for the compiled program `art`). -/
+def flatReading {K : Type} [Scalar K] [CliffordT K] (art : CompiledProgram [Q, Q] (.tensor Q Q))
     (f : FlatCircuit) (ρ ρ' : CAsn ([Q, Q].map Ty.eraseBit))
     (β β' : Asn (Ty.tensor Q Q).eraseBit) : K :=
   let Γ' := [Q, Q].map Ty.eraseBit ++ env art.nIn art.nOut

@@ -1,7 +1,7 @@
 import Qif.Syntax
 
 /-!
-# `simplify`: pushing application into `mux`, then β (`docs/architecture-plan.md` §8.4)
+# `simplify`: pushing application into `mux`, then β
 
 * **R1 (mux push).** `letSeq s s' (mux sc c t e) (app (.left s₀) (var h) x) (var q)`
   ↦ `mux u c (t x) (e x)`: `let h ◁ q = Mux(c, t, e) in (h x ◁ q) → Mux(c, t x, e x)`.

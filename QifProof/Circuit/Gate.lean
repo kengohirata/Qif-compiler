@@ -7,7 +7,6 @@ import Qif.Circuit.Basic
 The standard matrices of the primitive gates, over any `Scalar K` with an eighth root of unity,
 and the class `GateInterp` of arbitrary interpretations of the gate names.  This file is part of
 the trusted base: it states what the gate names mean.
-See `docs/architecture-plan.md` §6.1.
 -/
 
 namespace Qif
