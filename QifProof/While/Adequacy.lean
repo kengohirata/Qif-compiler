@@ -1,7 +1,7 @@
 import QifProof.While.Progress
 
 /-!
-# Template Hierarchy, Graded Cost Extraction, and First-Order Adequacy (`while-progress.tex` pp. 5–14)
+# Template Hierarchy, Graded Cost Extraction, and First-Order Adequacy (`docs/operational-semantics.tex` §5)
 
 Formalizes the bridge between the online swap-clock machine (`Progress.lean`, `Unfold.lean`,
 `Clock.lean`) and the graded CP least-fixpoint semantics (`GradedLoop.lean`):
@@ -9,13 +9,13 @@ Formalizes the bridge between the online swap-clock machine (`Progress.lean`, `U
 1. **Concrete Template Hierarchy & Frontier Expansion (`LoopSystem`, `TemplateTree`, `expandTreeAux`)**:
    - Finite first-order compiled templates with local gates and `.call cid g` loop slots.
    - Structural proof that `expandTreeAux` produces `IsExpansion` and disjoint fresh wait sites.
-2. **Marked Dilation & Density-Matrix Bridge (`while-progress.tex` eqs. (7), (10))**:
+2. **Marked Dilation & Density-Matrix Bridge (`docs/operational-semantics.tex` §5.2, §5.4)**:
    - Rank-1 `|y⟩⟨x|` linearity principle `superOp_eq_of_ket_bra`.
    - Lifts pure-vector `unfolding_preservation` and `roundReturned_eq_transferPoly` to
      arbitrary mixed density matrices (`unfolding_preservation_mat`, `marked_dilation_channel`).
 3. **First-Order Graded Loop Adequacy (`returnLe_eq_gradedSum`)**:
    - For any unitary loop body step `U : Mat K (data ++ ([2] ++ auxEnv)) (data ++ ([2] ++ auxEnv))`
-     with initial env `e₀` (eq. (4): `let (b, y) = S[x] in cif b then call(y) else y`),
+     with initial env `e₀` (step template: `let (b, y) = S[x] in cif b then call(y) else y`),
      exiting CP map `B₀` and continuing CP map `D₀`, constructs the unfolded clock program
      `loopChain U N` and proves for all `r ≤ N`:
      * `roundChannel (loopChain U N) (e₀Pow stepEnv e₀ (N + 1)) r = B₀ ∘ₛ D₀.pow r = whileLoop (gConst B₀) (gConst D₀) (r + 1)`
@@ -33,12 +33,12 @@ namespace While
 
 open scoped Mat SuperOp
 
-/-! ## 1. Concrete Template Hierarchy & Frontier Expansion (`while-progress.tex` pp. 5–6) -/
+/-! ## 1. Concrete Template Hierarchy & Frontier Expansion (`docs/operational-semantics.tex` §5.1–5.2) -/
 
 section TemplateHierarchy
 variable {K : Type} [Scalar K] {data : Ports}
 
-/-- Item inside a compiled first-order loop body template (`while-progress.tex` p. 4, eq. (4)):
+/-- Item inside a compiled first-order loop body template (`docs/operational-semantics.tex` §5.1):
 either an ordinary gate/permutation `G` on `data ++ env` or a child call slot `.call cid g`. -/
 inductive TemplateItem (K : Type) [Scalar K] (numLoops : Nat) (data env : Ports) where
   | gate (G : Mat K (data ++ env) (data ++ env))
@@ -288,7 +288,7 @@ theorem compileBodyAux_waitSites_range {J : Nat} (ΔJ : Nat) {numLoops : Nat} {e
 
 end TemplateHierarchy
 
-/-! ## 2. Marked Dilation & Density-Matrix Bridge (`while-progress.tex` eqs. (7), (10)) -/
+/-! ## 2. Marked Dilation & Density-Matrix Bridge (`docs/operational-semantics.tex` §5.2) -/
 
 section MarkedDilation
 variable {K : Type} [Scalar K]
@@ -504,7 +504,7 @@ theorem haltReturn_smul (c : K)
   rw [adjoinMat_smul, ptraceL_smul, ptraceR_smul]
   rfl
 
-/-- Multi-round live state on a fixed instruction list `L` starting from `ρ` (`while-progress.tex` p. 11). -/
+/-- Multi-round live state on a fixed instruction list `L` starting from `ρ` (`docs/operational-semantics.tex` §5.2). -/
 def roundLiveRaw {d : Ports} (L : List (ClockInstr K J d)) (ρ : Mat K d d) : Nat →
     Mat K (posPorts J ++ d) (posPorts J ++ d)
   | 0 => applyListMat L (initMat ρ)
@@ -644,8 +644,7 @@ def roundChannel (L : List (ClockInstr K J (data ++ env))) (e₀ : Basis env) (r
   map_smul c ρ₀ := by
     simp only [roundReturnedMat, kron_ketBra_smul, roundLiveRaw_smul, haltReturn_smul]
 
-/-- Partial-trace doubled pure-tensor CP channel `ρ₀ ↦ Tr_env(V (ρ₀ ⊗ |e₀⟩⟨e₀|) V†)`
-(`while-progress.tex` eq. (7)). -/
+/-- Partial-trace doubled pure-tensor CP channel `ρ₀ ↦ Tr_env(V (ρ₀ ⊗ |e₀⟩⟨e₀|) V†)`. -/
 def traceEnvAdjoin (e₀ : Basis env) (V : Mat K (data ++ env) (data ++ env)) :
     SuperOp K data data where
   apply ρ₀ := Mat.ptraceR data env (adjoinMat V (ρ₀ ⊗ₖ (Mat.ket e₀ ⬝ (Mat.ket e₀)†)))
@@ -665,7 +664,7 @@ private theorem kron_ketBra_outer_vw (v w : Vec K data) (e₀ : Basis env) :
     simp only [he', he, ite_true, ite_false, star_one', star_zero,
       K_mul_one, K_mul_zero, K_zero_mul]
 
-/-- **Marked Dilation & Transfer-Polynomial Bridge (`while-progress.tex` eqs. (7) and (10))**:
+/-- **Marked Dilation & Transfer-Polynomial Bridge (`docs/operational-semantics.tex` §5.2)**:
 For any distinct-wait instruction list `L`, the round-`r` operational clock channel equals
 `Tr_env ∘ Dbl([z^r] U_L(z))` on **every** density matrix (pure or mixed). -/
 theorem marked_dilation_channel (L : List (ClockInstr K J (data ++ env)))
@@ -712,7 +711,7 @@ theorem cumulativeChannel_eq_sum (L : List (ClockInstr K J (data ++ env))) (e₀
 end ListChannels
 end MarkedDilation
 
-/-! ## 3. Density-Matrix Unfolding Preservation (`while-progress.tex` pp. 12–13) -/
+/-! ## 3. Density-Matrix Unfolding Preservation (`docs/operational-semantics.tex` §5.4) -/
 
 section DensityUnfold
 variable {K : Type} [Scalar K] {J : Nat} {data env : Ports}
@@ -746,7 +745,7 @@ private theorem embedMat_outer_vw (ΔJ : Nat) (e₀ : Basis env)
       simp [h1, h2, star_zero, K_mul_zero]
     · simp [h1, K_zero_mul]
 
-/-- **Density-Matrix Extension / Unfolding Preservation (`while-progress.tex` pp. 12–13)**:
+/-- **Density-Matrix Extension / Unfolding Preservation (`docs/operational-semantics.tex` §5.4)**:
 For any one-step expansion `t₀ → t₁` with frontier depth `≥ n + 1` and any mixed density matrix
 `ρ : Mat K data data`, through every sweep `r ≤ n`:
 1. The end-of-sweep live density matrix in `t₁` is the exact `embedMat` of `t₀`'s live matrix.
@@ -845,7 +844,7 @@ theorem unfolding_preservation_mat (ΔJ n : Nat) (e₀ : Basis env)
 
 end DensityUnfold
 
-/-! ## 4. First-Order Graded Loop Adequacy (`returnLe_eq_gradedSum`, `while-progress.tex` pp. 7–13) -/
+/-! ## 4. First-Order Graded Loop Adequacy (`returnLe_eq_gradedSum`, `docs/operational-semantics.tex` §5.4) -/
 
 section FirstOrderAdequacy
 variable {K : Type} [Scalar K] {data auxEnv : Ports}
@@ -1957,7 +1956,7 @@ theorem returnLe_eq_gradedSum (e₀ : Basis (stepEnv auxEnv))
   have h := loopChain_roundChannel_eq_whileLoop e₀ U N i.val hi
   rwa [Graded.whileLoop_const] at h
 
-/-- **Operational Trace Telescoping (`while-progress.tex` p. 13)**:
+/-- **Operational Trace Telescoping (`docs/operational-semantics.tex` §5.4)**:
 For any unitary step `U`, the trace of the cumulative operational return through round `n`
 plus the remaining pending mass `Tr(D₀^{n+1}(ρ))` equals `Tr(ρ)`. -/
 theorem operational_trace_telescoping (e₀ : Basis (stepEnv auxEnv))

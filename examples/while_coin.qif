@@ -1,4 +1,4 @@
--- A single measured loop F : Q ⊸ Q (docs/while-progress.tex, rule (1)):
+-- A single measured loop F : Q ⊸ Q (docs/operational-semantics.tex §2):
 --
 --   Γ ; x : X ⊢_C S : Bool ⊗ X     X first-order
 --   ------------------------------------------

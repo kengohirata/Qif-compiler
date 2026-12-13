@@ -3,7 +3,7 @@ import Qif.Circuit.Lower
 import Qif.Qasm
 
 /-!
-# Loop templates (`docs/while-progress.tex` pp. 4–5)
+# Loop templates (`docs/operational-semantics.tex` §5.1, `docs/manual.md` §5)
 
 A program with measured loops is compiled as a finite **root template** plus one finite
 **loop template** per loop instance; the recursion is cut at named slots.
@@ -93,7 +93,7 @@ def Term.renum : {m : Mode} → {Γ : Ctx} → {a : Ty} → Term m Γ a → Nat 
 
 /-! ## The one-step template (4) -/
 
-/-- `λx. let (b, y) = S[x] in if b then next(y) else y` (`docs/while-progress.tex` (4)), with
+/-- `λx. let (b, y) = S[x] in if b then next(y) else y` (`docs/operational-semantics.tex` §5.1), with
 `S` the renumbered step (child slots `1 … m`) and `next = cwhile 0 S₀` the slot `0`.  The `if`
 has arms `(false, true) = (exit: y, continue: next y)`. -/
 def stepTerm (X : Ty) (hfo : X.fo = true) (S : Term .c [X] (.tensor .bit X))

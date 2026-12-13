@@ -8,8 +8,8 @@ import Qif.Machine.Stack
 `C-term --dilate--> Q-term over Γ♯ α ζ --simplify?--> Q-term --prep, eval, read (machine)-->
 forward instruction list --toCircuit--> structured circuit --lower--> flat qubit circuit`.
 
-The pure back end is the deterministic stack machine of `docs/seq-progress.tex`
-(`Qif.normalize`): it threads the preparation qubits of register injections (`Term.prep`),
+The pure back end is the deterministic stack machine (`docs/operational-semantics.tex` §4,
+`docs/manual.md` §4) (`Qif.normalize`): it threads the preparation qubits of register injections (`Term.prep`),
 quotes the context, evaluates, and reads the plan back as a **forward** list of named gates,
 controls and wire permutations.  No pass inverts a gate; there are no closure ancillas and no
 work registers.  The only extra wires are the `z` zero-initialised preparation qubits of

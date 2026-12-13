@@ -1,7 +1,7 @@
 import QifProof.Machine.Spec
 
 /-!
-# Termination: the logical relation (`docs/seq-progress.tex` pp. 10–11)
+# Termination: the logical relation (`docs/manual.md` §4)
 
 `GoodV A v` is defined by recursion on the type:
 
@@ -10,7 +10,7 @@ import QifProof.Machine.Spec
 * `A ◁ B`: both stages are good plans (every return leaf good);
 * `A ⊸ B`: applied to any good argument, the application **terminates** with a good plan.
 
-`PAll P T` says every return leaf of `T` satisfies `P`.  The lemmas are those of the tex:
+`PAll P T` says every return leaf of `T` satisfies `P`.  The main termination lemmas are:
 
 * `bind_good` (binding), `split_good` (splitting), `quote_read` (the boundary lemma: quotes
   are good and good values are readable), `exposed_good`, and

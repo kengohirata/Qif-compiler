@@ -3,7 +3,7 @@ import QifProof.Linear.Mat
 /-!
 # Quantum Wait-Position Clock & SWAP Operational Algebra
 
-Formalizes §3–§4 of `docs/while-progress.tex`:
+Formalizes §5 of `docs/operational-semantics.tex` and §5 of `docs/manual.md`:
 * The position register `(p₀, p₁, …, p_J)` on `J + 1` qubits (`posPorts J`), the one-hot
   basis states `oneHotBasis k`, and the one-hot subspace predicate `InOneHot`.
 * Controlled execution of ordinary gates `ctrlRun G` / `ctrlGate G g` (active iff `p₀ = 1 ∧ g`)
@@ -13,7 +13,7 @@ Formalizes §3–§4 of `docs/while-progress.tex`:
      and `RespectsGuard G g` for `ctrlGate`) and preserve `InOneHot`.
   2. Waiting components (`p_k = 1` for `k ≠ 0, j`) are completely untouched by both `ctrlGate G g`
      and `waitGate j g`.
-  3. The Fundamental SWAP-Clock Recurrence (`while-progress.tex` eq. (9)):
+  3. The Fundamental SWAP-Clock Recurrence (`docs/operational-semantics.tex` §5.2):
      `a_out(r) = (I - P) a_in(r) + P a_in(r - 1)` (with `a_in(-1) = 0`) and wait-slot update
      `w_after(r) = P a_in(r)`, together with the formal transfer polynomial identity (eq. (10)):
      `roundReturned L v₀ r = (transferPoly L r) ⬝ v₀`.
@@ -835,7 +835,7 @@ theorem waitGate_unitary (j : Fin (J + 1)) (g : Basis data → Bool) :
 
 end Unitary
 
-/-! ## Multi-round SWAP-Clock Recurrence & Transfer Polynomial (`while-progress.tex` §4) -/
+/-! ## Multi-round SWAP-Clock Recurrence & Transfer Polynomial (`docs/operational-semantics.tex` §5.2) -/
 
 section Recurrence
 variable {K : Type} [Lean.Grind.CommRing K] {J : Nat} {data : Ports}
@@ -962,7 +962,7 @@ theorem aAfter_gate (L p₁ : List (ClockInstr K J data)) (G : Mat K data data)
   simp only [aAfter, stateAfter, applyList_append, applyList]
   exact sector_ctrlRun_zero G _
 
-/-- **Fundamental SWAP-Clock Recurrence (`while-progress.tex` eq. (9))**:
+/-- **Fundamental SWAP-Clock Recurrence (`docs/operational-semantics.tex` §5.2)**:
 for any splitting `L = p₁ ++ [.wait j hj g] ++ p₂` with `DistinctSites L`:
 1. Wait slot `j` right after the wait holds `P a_in(r)` (`w_after(r) = P a_in(r)`),
 2. Wait slot `j` at the end of round `r` still holds `P a_in(r)`,
@@ -1050,7 +1050,7 @@ theorem swapClock_recurrence (L p₁ p₂ : List (ClockInstr K J data))
     cases hr
     exact hstep_a
 
-/-! ## Formal transfer polynomial `U_L(z)` (`while-progress.tex` eq. (10)) -/
+/-! ## Formal transfer polynomial `U_L(z)` (`docs/operational-semantics.tex` §5.2) -/
 
 /-- Matrix polynomial in formal indeterminate `z`: coefficient of `z^r`. -/
 abbrev PolyMat (K : Type) (data : Ports) := Nat → Mat K data data
@@ -1307,7 +1307,7 @@ private theorem list_snoc_rec {α : Type _} {motive : List α → Prop}
       rw [hl']
       exact snoc rx.reverse x (ih rx.reverse hlen)
 
-/-- **Transfer Polynomial Identity (`while-progress.tex` eq. (10))**:
+/-- **Transfer Polynomial Identity (`docs/operational-semantics.tex` §5.2)**:
 for any prefix `p₁` of `L` with `DistinctSites L`,
 `aAfter L p₁ v₀ r = (transferPoly p₁ r) ⬝ v₀`. -/
 theorem aAfter_eq_transferPoly (L p₁ p₂ : List (ClockInstr K J data))

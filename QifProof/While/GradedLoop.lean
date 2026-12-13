@@ -4,7 +4,7 @@ import Qif.Algebra.QOmega
 /-!
 # Graded superoperators and the `while` loop semantics
 
-Formalizes §1–§2 of `docs/while-progress.tex`:
+Formalizes the graded superoperator semantics of `while` (`docs/manual.md` §5):
 * Linear superoperators `SuperOp K xs ys` over any `Lean.Grind.CommRing K`, with identity,
   addition, composition (`∘ₛ`), finite sums (`sum`), iterates (`pow`), and unitary/isometry
   adjoint action `adjoin U`.
@@ -455,7 +455,7 @@ theorem gComp_shift_right (A : Graded (SuperOp K ys zs)) (B : Graded (SuperOp K 
     rw [e, gShift_succ]
     rfl
 
-/-! ## The graded `while` fixpoint equation (eq. (3) of `while-progress.tex`) -/
+/-! ## The graded `while` fixpoint equation (`docs/manual.md` §5) -/
 
 /-- Well-founded solution to `W(u) = u B(u) + u W(u) D(u)`:
 `W₀ = 0`, `W_{k+1} = B_k + Σ_{i+j=k} W_i ∘ D_j`. -/
@@ -576,7 +576,7 @@ end Ring
 
 end Graded
 
-/-! ## Trace conservation and telescoping bounds (§1 of `while-progress.tex`) -/
+/-! ## Trace conservation and telescoping bounds (`docs/manual.md` §5) -/
 
 section Telescoping
 open scoped SuperOp

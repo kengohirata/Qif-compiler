@@ -1,7 +1,7 @@
 import Qif.Circuit.Ports
 
 /-!
-# The preparation pass (`docs/seq-progress.tex` p. 2)
+# The preparation pass (`docs/manual.md` §4, `Term.prep`)
 
 At a judgement `Γ ⊢ t : A` put `p = w(A) - w(Γ)`.  An injection `inj k K` adjoining `r = K - k`
 zeros contributes `r`; disjoint premises add the counts; a choice adds the guard count to one

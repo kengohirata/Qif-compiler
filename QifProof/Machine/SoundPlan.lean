@@ -1,7 +1,7 @@
 import QifProof.Machine.Spec
 
 /-!
-# Soundness of the plan rules: split, bind, read (`docs/seq-progress.tex` pp. 5–6, 9, 11)
+# Soundness of the plan rules: split, bind, read (`docs/operational-semantics.tex` §4.2)
 
 Each rule body establishes the specification of its command (`Cmd.Spec`), assuming that the
 replies of its subcalls meet theirs (`Prog.WP`):

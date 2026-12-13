@@ -112,7 +112,7 @@ You should see:
 - all `16 × 2` regression cases passing (plus the negative control rejecting a swapped-sink SWITCH);
 - the `while` SWITCH benchmark through round 8 (`halted = 255/256`, `pending = 1/256`, `P(+ ≤ 8) = 85/128`, `P(+ | returned) = 2/3`, `measured-sites P(+ ≤ 8) = 255/512`).
 
-*(Note: `python/check_while_clock.py` requires only Python 3.10+ standard library; `python/qcqc_bridge.py` is an optional floating-point cross-check requiring NumPy.)*
+*(Note: `python/check_while_clock.py` requires only Python 3.10+ standard library.)*
 
 ### Compiling, Visualizing, and Simulating Your First Program
 
@@ -297,7 +297,7 @@ Other error kinds in `Qif/Frontend/AST.lean` include `GlobalInQMode` (instantiat
 
 ## 4. Finite Compilation Without Adjoints
 
-How does Qif compile higher-order linear terms—like `qif c then (λy. g (f y)) else (λy. f (g y))`—into flat circuits using **only forward gates**, without ever building $U^\dagger$ or allocating closure ancillas? This chapter explains the algorithm of [`docs/seq-progress.pdf`](seq-progress.pdf), implemented in `Qif/Machine/`.
+How does Qif compile higher-order linear terms—like `qif c then (λy. g (f y)) else (λy. f (g y))`—into flat circuits using **only forward gates**, without ever building $U^\dagger$ or allocating closure ancillas? This chapter explains the side-output compilation algorithm formalized in [`docs/operational-semantics.pdf`](operational-semantics.pdf) (§4) and implemented in `Qif/Machine/`.
 
 ### Signed Ports and Why Input Width Alone Fails
 
@@ -391,7 +391,7 @@ Because `State.step` is a deterministic function and every well-typed derivation
 
 ## 5. Unbounded `while` & the Quantum SWAP Clock
 
-How do you run an unbounded, measurement-driven loop *under coherent quantum control*—say, in both branches of a quantum SWITCH—without uncomputing completed loop prefixes and without measuring which branch is currently looping? This chapter explains the construction of [`docs/while-progress.pdf`](while-progress.pdf), implemented in `Qif/While/`.
+How do you run an unbounded, measurement-driven loop *under coherent quantum control*—say, in both branches of a quantum SWITCH—without uncomputing completed loop prefixes and without measuring which branch is currently looping? This chapter explains the online SWAP-clock construction formalized in [`docs/operational-semantics.pdf`](operational-semantics.pdf) (§5) and implemented in `Qif/While/`.
 
 ### Typing and Graded Cost Semantics
 
@@ -684,7 +684,7 @@ Every claim about compiler correctness and operational semantics in Qif is prove
 - **Graded fixpoint & telescoping:** `whileLoop_fixpoint`, `whileLoop_unique`, `telescoping_eq`, `telescoping_le`.
 - **SWAP clock & unfolding:** `ctrlGate_unitary`, `waitGate_unitary`, `ClockInstr.applyList_preserves_oneHot`, `ClockInstr.swapClock_recurrence`, `ClockInstr.roundReturned_eq_transferPoly`, `earliest_arrival`, `unfolding_preservation`.
 - **Progress & adequacy:** `measurement_completeness`, `while_operational_progress`, `zero_halting_still_progresses`, `marked_dilation_channel`, `returnLe_eq_gradedSum`, `returnInf_leastFixpoint`, plus the direct bridge from `Qif/While/{Template,Clock}.lean` in `Bridge.lean` (`unfold_sites_nodup`, `unfoldToClockInstrs_marked_dilation`, `compileStep_pipeline`, `compileWhile_root_pipeline`).
-- **Scope note:** In Lean, graded adequacy $\operatorname{Return}_{\le n}(M) = \sum_{k=0}^n C_{M,k}$ is formalized for first-order constant-step loop chains (`Adequacy.lean`, plus concrete round-8 checks in `Test/WhileClock.lean` and `Test/While.lean`). For the full language with arbitrary nested higher-order coherent control, the general adequacy theorem is proved on paper in [`docs/while-progress.pdf`](while-progress.pdf).
+- **Scope note:** In Lean, graded adequacy $\operatorname{Return}_{\le n}(M) = \sum_{k=0}^n C_{M,k}$ is formalized for first-order constant-step loop chains (`Adequacy.lean`, plus concrete round-8 checks in `Test/WhileClock.lean` and `Test/While.lean`). For the full language with arbitrary nested higher-order coherent control, the general adequacy theorem is proved on paper for the full nested calculus (while Lean formalizes the graded fixpoint, SWAP-clock algebra, unfolding preservation, syntactic operational progress, and constant-step first-order loop-chain adequacy, plus round-8 kernel checks for all four benchmarks).
 
 ### The Axiom Audit (`QifProof/Audit.lean`)
 

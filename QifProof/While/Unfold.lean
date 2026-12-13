@@ -1,7 +1,7 @@
 import QifProof.While.Clock
 
 /-!
-# Unfolding Preservation & Earliest Arrival (`while-progress.tex` pp. 11–12)
+# Unfolding Preservation & Earliest Arrival (`docs/operational-semantics.tex` §5.4)
 
 Formalizes the round-by-round instruction list expansion `L_n → L_{n+1}`:
 * Embedding `embedState ΔJ e₀` of a state on `(posPorts J ++ data)` into
@@ -876,7 +876,7 @@ private theorem earliest_arrival_aux (L : List (ClockInstr K J data))
       have hr' : r < shift + 1 + d := by omega
       simpa [List.append_assoc] using h2 r hr'
 
-/-- **Earliest Arrival Lemma (`while-progress.tex` p. 12)**:
+/-- **Earliest Arrival Lemma (`docs/operational-semantics.tex` §5.4)**:
 For a wait site `(j, g)` at depth `d` inside a `WellGuarded` tree `t` with distinct sites
 (`flatten t = p₁ ++ [.wait j hj g] ++ p₂`):
 1. Before round `d - 1` (`r < d - 1`), the running input satisfies `P_g a_in(r) = 0` and
@@ -899,7 +899,7 @@ theorem earliest_arrival (t : UnfoldTree K J data)
       (by simp) (allGuardedBy_true t hWG) (fun r hr => absurd hr (Nat.not_lt_zero _))
   exact ⟨q₁, hj, q₂, hflat, by simpa using h1, by simpa using h2⟩
 
-/-! ### Unfolding expansion & preservation (`while-progress.tex` p. 12) -/
+/-! ### Unfolding expansion & preservation (`docs/operational-semantics.tex` §5.4) -/
 
 /-- Relation witnessing that `t₁` on `(J + ΔJ, data ++ env)` is obtained from `t₀` on `(J, data)`
 by replacing every frontier `waitFrontier j hj g` with `waitExpanded j' hj' (liftGuard g) body`,
@@ -1087,7 +1087,7 @@ private theorem nodup_wait_prefix_unique {L p₁ p₂ q₁ q₂ : List (ClockIns
       have hih := ih hNodup' rfl (by simpa [List.append_assoc] using hrest)
       exact ⟨congrArg (x :: ·) hih.1, hih.2⟩
 
-/-- **Unfolding Preservation Theorem (Extension Lemma, `while-progress.tex` p. 12)**:
+/-- **Unfolding Preservation Theorem (Extension Lemma, `docs/operational-semantics.tex` §5.4)**:
 If `t₀` is `WellGuarded` with all frontier waits at depth `≥ n + 1`, `t₁` is a one-step
 expansion `IsExpansion ΔJ t₀ t₁` adding `ΔJ` zero-initialized position bits and `env`
 ancillas initialized in `|e₀⟩`, and `flatten t₁` has distinct wait sites,

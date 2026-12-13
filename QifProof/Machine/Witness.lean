@@ -3,7 +3,7 @@ import QifProof.Semantics.Pure
 import Qif.Machine.Stack
 
 /-!
-# Witness tensors (`docs/seq-progress.tex` pp. 13–14)
+# Witness tensors (`docs/operational-semantics.tex` §4)
 
 Every machine datum denotes a tensor.  For `v : V_A(n, e)` the **witness**
 `v.W i α o` is the amplitude with the `n` input wires in state `i`, the ports of `A` in the

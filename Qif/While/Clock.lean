@@ -1,7 +1,7 @@
 import Qif.While.Template
 
 /-!
-# Unfolding and the SWAP clock (`docs/while-progress.tex` pp. 6, 9–10)
+# Unfolding and the SWAP clock (`docs/operational-semantics.tex` §5, `docs/manual.md` §5)
 
 **Lists `L_n`.**  A list is a sequence of instructions: a data gate `G^g` (a flat gate whose
 controls include its guard `g`) or a wait `wait_j^g`, where `j ≥ 1` is the **physical site**

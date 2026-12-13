@@ -4,7 +4,7 @@ import Qif.Circuit.Route
 # The target of the normalising machine: forward instruction lists on `k` qubits
 
 `Circ k` is a first-order, dagger-free instruction list on `k` qubit wires
-(`docs/seq-progress.tex` p. 2: identities, forward names, permutations, composition, tensor
+(`docs/operational-semantics.tex` §4.1: identities, forward names, permutations, composition, tensor
 and controlled lists).  All Nat indices carry explicit equality proofs instead of computed
 indices, so the machine can build lists at whatever index expression its typing demands.
 

@@ -151,7 +151,7 @@ def slotShape (X : Ty) : Prop := X.eraseBit.norm = .qreg X.eraseBit.pos ∧ X.er
 
 instance (X : Ty) : Decidable (slotShape X) := inferInstanceAs (Decidable (_ ∧ _))
 
-/-- **The opaque slot** `V_i : X♯ ⊸ X♯` of a loop instance (`docs/while-progress.tex` p. 4):
+/-- **The opaque slot** `V_i : X♯ ⊸ X♯` of a loop instance (`docs/operational-semantics.tex` §5.1):
 the gate symbol `call i w` on the `w = |X♯|` qubits of the state, between the register
 regroupings `X♯ ≅ qreg w`.  For a state type outside `slotShape` (one containing `◁`) the slot
 is the identity; the `while` compiler rejects such states before it gets here. -/

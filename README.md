@@ -4,12 +4,7 @@
 
 You can write programs that bind measuring channels or unbounded loops, place them into a coherent superposition of execution orders (the quantum SWITCH), apply the resulting supermap to a target state, and release the control qubit afterward. Qif compiles such programs down to flat, forward-only qubit circuits and OpenQASM—never inverting a gate, never allocating closure ancillas, and never uncomputing finished loop iterations. Every main theorem in the formal development is machine-checked in Lean 4 with zero `sorry`, zero custom axioms, and zero `native_decide`.
 
-**Documentation:** [User & Developer Manual (English)](docs/manual.md) · [User & Developer Manual (Japanese)](docs/manual.ja.md) · [Operational Semantics Paper (PDF)](docs/operational-semantics.pdf) · [LaTeX](docs/operational-semantics.tex) · [Architecture Plan](docs/architecture-plan.md) · [Design Note](docs/qcqc-qif-design.md)
-
-**Research notes**
-
-- Finite cut elimination with side outputs · [PDF](docs/seq-progress.pdf) · [Japanese summary](docs/operational-semantics.ja.md) · [LaTeX](docs/seq-progress.tex)
-- Measured `while` under higher-order control · [PDF](docs/while-progress.pdf) · [Japanese summary](docs/while-progress.ja.md) · [LaTeX](docs/while-progress.tex) · [Exact checks](python/check_while_clock.py)
+**Documentation:** [User & Developer Manual (English)](docs/manual.md) · [User & Developer Manual (Japanese)](docs/manual.ja.md) · [Operational Semantics Paper (PDF)](docs/operational-semantics.pdf) · [LaTeX](docs/operational-semantics.tex) · [Exact `while` Checks](python/check_while_clock.py)
 
 ---
 
@@ -132,4 +127,4 @@ Every main theorem and kernel-checked benchmark is audited in [`QifProof/Audit.l
 | **Progress & Adequacy** | Measurement completeness and full operational progress even at zero halting probability (`measurement_completeness`, `while_operational_progress`, `zero_halting_still_progresses`); marked dilation channel (`marked_dilation_channel`), first-order loop-chain adequacy & Löwner fixpoint (`returnLe_eq_gradedSum`, `returnInf_leastFixpoint`), and executable compiler bridge (`unfoldToClockInstrs_marked_dilation`, `compileStep_pipeline`) | [`QifProof/While/Progress.lean`](QifProof/While/Progress.lean), [`Adequacy.lean`](QifProof/While/Adequacy.lean), [`Bridge.lean`](QifProof/While/Bridge.lean) |
 | **Kernel Benchmarks** | Exact round-8 verification of `switch`, `two`, `nested`, and `mixed` (`WhileClock.lean`), plus full surface-to-clock checks on `examples/while_*.qif` and `examples/bad/*.qif` | [`QifProof/Test/WhileClock.lean`](QifProof/Test/WhileClock.lean), [`QifProof/Test/While.lean`](QifProof/Test/While.lean) |
 
-*(Note: Full-language graded adequacy $\operatorname{Return}_{\le n}(M) = \sum_{k=0}^n C_{M,k}$ beyond first-order constant-step loop chains is proved on paper in [`docs/while-progress.pdf`](docs/while-progress.pdf).)*
+*(Note: Full-language graded adequacy $\operatorname{Return}_{\le n}(M) = \sum_{k=0}^n C_{M,k}$ beyond first-order constant-step loop chains is proved on paper for the full nested calculus, while Lean formalizes the graded fixpoint, SWAP-clock algebra, unfolding preservation, syntactic operational progress, and constant-step first-order loop-chain adequacy, plus round-8 kernel checks for all four benchmarks.)*

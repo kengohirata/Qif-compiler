@@ -2,7 +2,7 @@ import Qif.OpSem.WhileClock
 import QifProof.While.Bridge
 
 /-!
-# Syntactic online SWAP-clock transition system (`docs/while-progress.tex` p. 10)
+# Syntactic online SWAP-clock transition system (`docs/operational-semantics.tex` §5)
 
 Replaces the external `RoundStrategy` oracle with a syntactic small-step operational
 transition system directly over `W : WProgram` and `L : ClockList`, advancing across
@@ -154,7 +154,7 @@ theorem trace_embedFresh {K : Type} [Scalar K] (W : WProgram) (L : ClockList)
   unfold embedFresh
   rw [trace_matCastSq, trace_embedMat]
 
-/-! ## Online SWAP-clock configurations and transitions (`while-progress.tex` p. 10) -/
+/-! ## Online SWAP-clock configurations and transitions (`docs/operational-semantics.tex` §5.2) -/
 
 /-- Phase of the syntactic online SWAP-clock machine at a fixed `ClockList`. -/
 inductive OnlinePhase (K : Type) (L : ClockList) where

@@ -2,7 +2,7 @@ import Qif.Channel
 import Qif.Algebra.QOmega
 
 /-!
-# Ports of the Python compiler regressions (`python/qif_machine.py`, `regression()`)
+# Finite compiler regressions (higher-order `λ_qif` benchmark suite)
 
 Each case is a Q-mode term with an exact expected matrix over `ℚ(ζ₈)`.  `Case.check` compiles the
 term (optionally after `simplify`) with the machine compiler (`compileQ`), simulates the circuit

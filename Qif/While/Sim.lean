@@ -3,7 +3,7 @@ import Qif.Sim
 import Qif.Algebra.QOmega
 
 /-!
-# Exact simulation of the SWAP clock (`docs/while-progress.tex` pp. 9–11)
+# Exact simulation of the SWAP clock (`docs/operational-semantics.tex` §5, `docs/manual.md` §5)
 
 The state of the clocked machine is a sparse vector over basis states `(pos, bits)`:
 

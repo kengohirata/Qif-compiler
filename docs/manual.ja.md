@@ -110,7 +110,7 @@ lake exe smoke
 - 16 × 2 通りの回帰テストと、負の対照実験（環境を誤って入れ替えた SWITCH の棄却）
 - ラウンド 8 までの `while` SWITCH ベンチマーク（`halted = 255/256`, `pending = 1/256`, `P(+ ≤ 8) = 85/128`, `P(+ | returned) = 2/3`, 待機位置測定時 `P(+ ≤ 8) = 255/512`）
 
-*(注: `python/check_while_clock.py` は Python 3.10 以降の標準ライブラリのみで動作する。`python/qcqc_bridge.py` は任意の浮動小数点検算用で NumPy を必要とする。)*
+*(注: `python/check_while_clock.py` は Python 3.10 以降の標準ライブラリのみで動作する。)*
 
 ### 最初のコンパイル・可視化・シミュレーション
 
@@ -295,7 +295,7 @@ pat     ::= patatom ('⊗' pat)?
 
 ## 4. 随伴を使わない有限部分のコンパイル
 
-高階な量子分岐を含む項（例：`qif c then (λy. g (f y)) else (λy. f (g y))`）を、ゲートを一切反転（$U^\dagger$）せず、またクロージャ用の補助量子ビットも確保せずに、一階の順方向ゲート列へコンパイルする手法（[`docs/seq-progress.pdf`](seq-progress.pdf), [`docs/operational-semantics.ja.md`](operational-semantics.ja.md)）を解説する。
+高階な量子分岐を含む項（例：`qif c then (λy. g (f y)) else (λy. f (g y))`）を、ゲートを一切反転（$U^\dagger$）せず、またクロージャ用の補助量子ビットも確保せずに、一階の順方向ゲート列へコンパイルする手法（[`docs/operational-semantics.pdf`](operational-semantics.pdf) §4）を解説する。
 
 ### 符号付きポートと入力幅だけでは止まる理由
 
@@ -360,7 +360,7 @@ $$\operatorname{split} : \mathcal{T}_{A \triangleleft B}(n, e) \longrightarrow \
 
 ## 5. 非有界な `while` と量子 SWAP クロック
 
-反復回数が測定結果によって決まり上限のない `while` ループを、実行済み部分の逆実行（uncomputation）なしに量子的な重ね合わせの下で実行する構成（[`docs/while-progress.pdf`](while-progress.pdf), [`docs/while-progress.ja.md`](while-progress.ja.md)）を解説する。
+反復回数が測定結果によって決まり上限のない `while` ループを、実行済み部分の逆実行（uncomputation）なしに量子的な重ね合わせの下で実行する構成（[`docs/operational-semantics.pdf`](operational-semantics.pdf) §5）を解説する。
 
 ### 構文規則とコスト次数付き表示的意味
 
@@ -647,7 +647,7 @@ $$\mathbb{Q}(\zeta_8) = \mathbb{Q}(\sqrt{2}, i) = \{a + b\omega + c\omega^2 + d\
 - **次数付き不動点とトレース：** `whileLoop_fixpoint`, `whileLoop_unique`, `telescoping_eq`, `telescoping_le`。
 - **SWAP クロックと展開：** `ctrlGate_unitary`, `waitGate_unitary`, `ClockInstr.applyList_preserves_oneHot`, `ClockInstr.swapClock_recurrence`, `ClockInstr.roundReturned_eq_transferPoly`, `earliest_arrival`, `unfolding_preservation`。
 - **Progress と adequacy：** 終了確率が 0 のラウンドを含めた操作的な progress（`measurement_completeness`, `while_operational_progress`, `zero_halting_still_progresses`）、marked dilation 補題（`marked_dilation_channel`）、一階定ステップループ鎖に対する段階的 adequacy と Löwner 順序上の最小不動点特性（`returnLe_eq_gradedSum`, `returnInf_leastFixpoint`）、および実行コンパイラとの接続（`unfold_sites_nodup`, `unfoldToClockInstrs_marked_dilation`, `compileStep_pipeline`, `compileWhile_root_pipeline`）。
-- **形式化の範囲について：** Lean 上での段階的 adequacy $\operatorname{Return}_{\le n}(M) = \sum_{k=0}^n C_{M,k}$ は一階の定ステップループ鎖について証明されており（`Adequacy.lean`）、4 つのベンチマーク（`WhileClock.lean`）と表面言語からの一気通貫テスト（`Test/While.lean`）はカーネル検査済みである。高階な入れ子一般に対する adequacy 定理の完全な証明は [`docs/while-progress.pdf`](while-progress.pdf) に与えられている。
+- **形式化の範囲について：** Lean 上での段階的 adequacy $\operatorname{Return}_{\le n}(M) = \sum_{k=0}^n C_{M,k}$ は一階の定ステップループ鎖について証明されており（`Adequacy.lean`）、4 つのベンチマーク（`WhileClock.lean`）と表面言語からの一気通貫テスト（`Test/While.lean`）はカーネル検査済みである。高階な入れ子一般に対する adequacy 定理の完全な証明は紙面（完全な入れ子計算体系向け）で与えられており、Lean では次数付き不動点・SWAP クロック代数・展開保存・構文的進行定理・定ステップ 1 階ループ鎖の adequacy および 4 ベンチマークの第 8 ラウンドまでのカーネル検査を形式化している。
 
 ### 公理監査（`QifProof/Audit.lean`）
 

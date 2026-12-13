@@ -1,4 +1,4 @@
-"""Exact finite checks for while-progress.tex. Python 3, standard library only.
+"""Exact finite checks for the `while` SWAP-clock benchmarks (docs/operational-semantics.tex §5). Python 3, standard library only.
 
 These are small hand-written, already dilated examples. The state simulator
 uses a sparse basis only to verify the translation. No program analysis or

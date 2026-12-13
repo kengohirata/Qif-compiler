@@ -498,7 +498,7 @@ is trusted).  `#guard_msgs` makes `lake build` fail if this ever changes.
 #guard_msgs in
 #print axioms Qif.Frontend.Test.switch_negCuts
 
-/-! ## Machine: witness tensors (seq-progress pp. 13–14) -/
+/-! ## Machine: witness tensors (`docs/operational-semantics.tex` §4) -/
 
 /-- info: 'Qif.Val.W_quote' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -558,7 +558,7 @@ is trusted).  `#guard_msgs` makes `lake build` fail if this ever changes.
 #guard_msgs in
 #print axioms Qif.Cmd.sound
 
-/-! ## Machine: logical relation and termination (seq-progress pp. 10–11) -/
+/-! ## Machine: logical relation and termination -/
 
 /-- info: 'Qif.bind_good' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -580,7 +580,7 @@ is trusted).  `#guard_msgs` makes `lake build` fail if this ever changes.
 #guard_msgs in
 #print axioms Qif.normalize_runs
 
-/-! ## Machine: small steps, determinism, progress (seq-progress p. 12) -/
+/-! ## Machine: small steps, determinism, progress (`docs/operational-semantics.tex` §4) -/
 
 /-- info: 'Qif.State.step_deterministic' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -688,7 +688,7 @@ is trusted).  `#guard_msgs` makes `lake build` fail if this ever changes.
 #guard_msgs in
 #print axioms Qif.pipeline_gates
 
-/-! ## Worked examples of seq-progress pp. 15–17, kernel-checked -/
+/-! ## Worked higher-order finite compilation examples, kernel-checked -/
 
 /-- info: 'Qif.Test.SeqProgress.traceI_compiles' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

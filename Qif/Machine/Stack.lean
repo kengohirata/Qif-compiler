@@ -1,7 +1,7 @@
 import Qif.Machine.Rules
 
 /-!
-# The deterministic stack machine (`docs/seq-progress.tex` p. 12)
+# The deterministic stack machine (`docs/operational-semantics.tex` §4.2, `docs/manual.md` §4)
 
 A state is either a running rule body `⟨p | K⟩` or an answer `ans(a)` returned to the stack `K`.
 A stack frame `k` holds the rest of a rule body: the queue of remaining subcalls and the

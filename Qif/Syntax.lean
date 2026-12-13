@@ -9,13 +9,13 @@ positions go to which premise, and `Exchange` (data, in `Type`) is an explicit p
 exchanging two variables of equal type is still observable.
 
 * **Q-mode** (`Mode.q`) is the pure LICS language over qubits and finite qubit registers
-  (`docs/seq-progress.tex` p. 2): linear λ, tensors, the BV `seq` connective with `letSeq`,
+  (`docs/manual.md` §3–4): linear λ, tensors, the BV `seq` connective with `letSeq`,
   `awaitQ`, `expose`, both associators (no positional restriction) and interchange, named
   forward gates, zero-extension injections `inj`, first-order register regroupings `cast` and
   coherent control `mux`.
 * **C-mode** (`Mode.c`) adds the QC-QC arXiv paper's measurement, classical `Bool` (`bconst`), classical `cif`,
   environment basis states (`ket`), closed global instantiation (`glob`) and `embed` of
-  Q-terms, and the measured loop `cwhile` of `docs/while-progress.tex` (rule (1):
+  Q-terms, and the measured loop `cwhile` (`docs/operational-semantics.tex` §2:
   `Γ; x : X ⊢_C S : Bool ⊗ X`, `X` first-order, gives `Γ; ∅ ⊢_C while(x. S) : X ⊸ X`).
   A loop is C-only: a `while`-bound channel enters Q-mode as an ordinary linear variable, e.g.
   `let f = while … in embed { qif c then … f … else … f … }`.
@@ -30,7 +30,7 @@ inductive Mode where
 inductive Ty where
   | one | bit
   /-- A register of `k` qubits (dimension `2ᵏ`, big-endian). Registers are expanded into bits
-  by the compiler (`seq-progress.tex` p. 2). -/
+  by the compiler (`docs/manual.md` §4). -/
   | qreg (k : Nat)
   | tensor (a b : Ty)
   | seq (a b : Ty)
@@ -228,7 +228,7 @@ inductive Term : Mode → Ctx → Ty → Type where
   /-- Zero extension `|i⟩ ↦ |0…0 i⟩` of a `k`-qubit register into `K ≥ k` qubits. -/
   | inj (k K : Nat) (h : k ≤ K) : Term .q [] (.arr (.qreg k) (.qreg K))
   /-- A regrouping of qubit registers between first-order types with the same normal form.
-  Higher-type regroupings are derived forms (`seq-progress.tex` p. 2). -/
+  Higher-type regroupings are derived forms (`docs/manual.md` §4). -/
   | cast (a b : Ty) (h : a.norm = b.norm) (ha : a.qfo = true) (hb : b.qfo = true) :
       Term .q [] (.arr a b)
   | seq : Split Γ Γ₁ Γ₂ → Term .q Γ₁ a → Term .q Γ₂ b → Term .q Γ (.seq a b)
@@ -253,7 +253,7 @@ inductive Term : Mode → Ctx → Ty → Type where
       Term .c Γ a
   /-- Instantiation of a closed global definition (carried inline). -/
   | glob (name : String) (body : Term .c [] a) : Term .c [] a
-  /-- **Measured iteration** `while(x. S) : X ⊸ X` (`docs/while-progress.tex` p. 2, rule (1)):
+  /-- **Measured iteration** `while(x. S) : X ⊸ X` (`docs/operational-semantics.tex` §2):
   the step `S` runs on the persistent first-order state `x : X` and returns `Bool ⊗ X`;
   `false` exits with the updated state, `true` feeds it to a fresh copy of `S`.  The body is
   closed except for the state (globals are inlined `glob` nodes), so a repeated body cannot

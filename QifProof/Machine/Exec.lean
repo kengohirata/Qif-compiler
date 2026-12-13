@@ -1,7 +1,7 @@
 import QifProof.Machine.Spec
 
 /-!
-# The stack machine runs exactly the big-step derivations (`docs/seq-progress.tex` p. 12)
+# The stack machine runs exactly the big-step derivations (`docs/operational-semantics.tex` §4.3)
 
 * `State.step` is a function: every configuration has **at most one** successor
   (`step_deterministic`), and it has none **exactly** on final states `ans(a) | ε`

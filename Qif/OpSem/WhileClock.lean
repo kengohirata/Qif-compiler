@@ -2,7 +2,7 @@ import Qif.While.Clock
 import Qif.While.Sim
 
 /-!
-# Syntactic online SWAP-clock machine (`docs/while-progress.tex` p. 10)
+# Syntactic online SWAP-clock machine (`docs/operational-semantics.tex` §5)
 
 Provides the syntactic state space and `ClockList` layout invariants for the
 online SWAP-clock operational semantics directly over `W : WProgram` and `L : ClockList`:

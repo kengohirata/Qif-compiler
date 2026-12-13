@@ -19,7 +19,7 @@ abbrev qs (k : Nat) : Ports := List.replicate k 2
 gates of the Clifford+T set (no compiler pass produces them).
 
 `call i k` is an **opaque slot symbol** on `k` qubits: the `i`-th loop call of a finite
-template (`docs/while-progress.tex` p. 4, `V_i : X_i♯ → X_i♯`).  It is produced only by the
+template (`docs/operational-semantics.tex` §5.1, `V_i : X_i♯ → X_i♯`).  It is produced only by the
 dilation of a measured `while` (`Term.cwhile`), never by the surface language, and it is never
 executed as a gate: the `while` back end (`Qif/While/Clock.lean`) replaces every occurrence by a
 guarded wait `wait_j^g` and later inserts the compiled loop body behind it.  Like every other

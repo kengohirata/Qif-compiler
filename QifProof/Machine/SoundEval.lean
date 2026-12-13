@@ -1,7 +1,7 @@
 import QifProof.Machine.Spec
 
 /-!
-# Soundness of the evaluation rule (`docs/seq-progress.tex` p. 8)
+# Soundness of the evaluation rule (`docs/operational-semantics.tex` §4.2)
 
 `evalRule_wp`: every reply of `eval t ρ` assembled by `evalRule` meets its specification
 `W(T) = Σ_γ W(ρ)(γ) · ⟦t⟧(γ)`, assuming only the specifications of its subcalls (evaluation of

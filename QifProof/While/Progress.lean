@@ -2,7 +2,7 @@ import QifProof.While.Unfold
 import QifProof.While.GradedLoop
 
 /-!
-# Operational Machine, Two-Outcome Measurement, and Progress (`while-progress.tex` pp. 9–13)
+# Operational Machine, Two-Outcome Measurement, and Progress (`docs/operational-semantics.tex` §5)
 
 Formalizes the small-step quantum-classical transition system for `while`:
 1. **Two-outcome projective `p₀` measurement (`MeasureP0`)**:
@@ -64,7 +64,7 @@ theorem diag_adj_real (φ : Basis xs → K) (hφ : ∀ x, star (φ x) = φ x) :
 
 end Helpers
 
-/-! ## Two-outcome `p₀` measurement & completeness (`while-progress.tex` pp. 9–10) -/
+/-! ## Two-outcome `p₀` measurement & completeness (`docs/operational-semantics.tex` §5.2) -/
 
 section MeasureP0
 variable {K : Type} [Scalar K] {J : Nat} {data env : Ports}
@@ -563,12 +563,12 @@ theorem trace_embedMat {env : Ports} (ΔJ : Nat) (e₀ : Basis env)
 
 end OneHotMat
 
-/-! ## Small-step round operational machine & progress (`while-progress.tex` pp. 10–13) -/
+/-! ## Small-step round operational machine & progress (`docs/operational-semantics.tex` §5.2, §5.4) -/
 
 section OperationalMachine
 variable {K : Type} [Scalar K] {data : Ports}
 
-/-- Layer expansion strategy matching `while-progress.tex` pp. 6 & 10:
+/-- Layer expansion strategy matching `docs/operational-semantics.tex` §5.2:
 each round `r` has position count `J r`, cumulative environment ports `env r`,
 expanded tree `tree r`, and fresh environment extension `(ΔJ r, envAdd r, initEnv r)`
 producing `(J (r + 1), env (r + 1))` by `tree r → tree (r + 1)` via `IsExpansion`. -/
@@ -586,7 +586,7 @@ structure RoundStrategy (K : Type) [Scalar K] (data : Ports) where
       ((hJ r).symm ▸ (by rw [hEnv r, List.append_assoc] :
         data ++ env (r + 1) = (data ++ env r) ++ envAdd r) ▸ tree (r + 1))
 
-/-- Phase of a single sweep in the small-step machine (`while-progress.tex` p. 10). -/
+/-- Phase of a single sweep in the small-step machine (`docs/operational-semantics.tex` §5.2). -/
 inductive MachinePhase (K : Type) [Scalar K] (S : RoundStrategy K data) (r : Nat) where
   | scan (pc : List (ClockInstr K (S.J r) (data ++ S.env r)))
       (state : Mat K (posPorts (S.J r) ++ (data ++ S.env r))
@@ -699,7 +699,7 @@ theorem scan_reaches_measureP0 (S : RoundStrategy K data) (r : Nat)
   | cons instr rest ih =>
     exact DetStar.step .instr (ih (adjoinMat instr.mat ρ))
 
-/-- **Full Operational Progress (`while-progress.tex` p. 13)**:
+/-- **Full Operational Progress (`docs/operational-semantics.tex` §5.4)**:
 Every well-formed non-halted machine configuration (`c ≠ done _`) satisfies:
 1. If it is in `scan` or `extend`, it takes a unique deterministic step `c ⟶_det c'` preserving `ConfigWF`.
 2. If it is in `measureP0 ρ`, BOTH outcomes of the complete two-outcome measurement exist:

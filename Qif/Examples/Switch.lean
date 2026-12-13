@@ -4,7 +4,7 @@ import Qif.Algebra.QOmega
 /-!
 # The quantum SWITCH of two dephasers (QC-QC / LICS integration test)
 
-Python reference: `python/qcqc_bridge.py`.  In C-mode, with closed globals
+In C-mode, with closed globals
 
 * `Dz = λu. if meas u then ket 1 else ket 0`  (Z-dephaser: measure and re-prepare),
 * `Dx = λu. H (Dz (H u))`                     (X-dephaser, using the global `Dz`),

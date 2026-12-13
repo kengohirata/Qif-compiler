@@ -919,7 +919,7 @@ Tracking the running amplitude ($p_0 = 1$) across a single wait site $\mathsf{wa
 \]
 so in a formal generating variable $z$, each wait $\mathsf{wait}_j^g$ acts by the transfer polynomial $(I - P_g) + z\,P_g$, and the round-$r$ returned amplitude equals the $z^r$-coefficient of the composite transfer polynomial $U_L(z)$ (\Lean{roundReturned\_eq\_transferPoly}).
 
-\subsection{Worked Trace: Coherent $\whileop$ Quantum SWITCH}
+\subsection{Worked Trace: Coherent \texorpdfstring{$\whileop$}{while} Quantum SWITCH}
 
 Consider \Lean{examples/while\_switch.qif}, where a fair-coin loop $F : \QTy \lolli \QTy$ applies $X$ and continues on $\ttbit$ or exits on $\ffbit$, and $\mathsf{main}$ places $F$ in a SWITCH with $Z$ via
 \[

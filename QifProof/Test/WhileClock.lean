@@ -2,7 +2,7 @@ import Qif.Algebra.QOmega
 import QifProof.While.Unfold
 
 /-!
-# Exact Kernel Verification of Interference SWITCH & `while` Clock (`while-progress.tex` §5)
+# Exact Kernel Verification of Interference SWITCH & `while` Clock (`docs/operational-semantics.tex` §5)
 
 Exact verification in `ℚ(ζ₈)` (`QOmega`) of the four `while`-clock examples from
 `python/check_while_clock.py`, checked by Lean's kernel (`decide +kernel`):
@@ -11,12 +11,12 @@ Exact verification in `ℚ(ζ₈)` (`QOmega`) of the four `while`-clock examples
    soundness (`evalSparse`) matching exact `H` (`invSqrt2`), `X`, `Z`, controlled `delay`
    (`SWAP(0, site)`), and formal polynomial degree shift (`pos ↦ pos + 1`).
 2. **All 4 finite-dilation benchmark families (`switch`, `two`, `nested`, `mixed`)** across
-   rounds `0 .. 8` (exact match with `while-progress.tex` p. 15 table):
+   rounds `0 .. 8` (matching `python/check_while_clock.py`):
    - Unfolding invariance at every round (`live == fixed` matching `Unfold.lean`)
    - Polynomial coefficient identity at every round (`done == ref` matching `Clock.lean`)
    - Probability conservation at every round (`total + pending = 1` in `QOmega`)
    - Closed-form round probabilities and `P(+)` partial sums (`1/2, 5/8, 21/32, 85/128`).
-3. **Wait-position measurement experiment (`while-progress.tex` p. 14)**:
+3. **Wait-position measurement experiment (`docs/manual.md` §5)**:
    - Projecting the sweep-0 pending state onto each wait site (`0F` vs `1F`) destroys
      inter-branch interference and lowers `P(+)` from `85/128` (`→ 2/3`) to `255/512` (`→ 1/2`).
 -/

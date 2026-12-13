@@ -1,4 +1,4 @@
--- The quantum SWITCH of a measured loop F with Z (docs/while-progress.tex, benchmark "switch").
+-- The quantum SWITCH of a measured loop F with Z (docs/operational-semantics.tex §5.3).
 --
 --   F : Q ⊸ Q   repeats "flip a fair coin; on true apply X and go on, on false stop".
 --

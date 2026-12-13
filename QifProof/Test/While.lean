@@ -42,7 +42,7 @@ set_option maxRecDepth 100000
 /-! ## Sources -/
 
 /-- `examples/while_switch.qif`. -/
-def whileSwitchSrc : String := "-- The quantum SWITCH of a measured loop F with Z (docs/while-progress.tex, benchmark \"switch\").
+def whileSwitchSrc : String := "-- The quantum SWITCH of a measured loop F with Z (docs/operational-semantics.tex §5.3).
 --
 --   F : Q ⊸ Q   repeats \"flip a fair coin; on true apply X and go on, on false stop\".
 --
@@ -72,7 +72,7 @@ def main : Q ⊗ Q ⊸ Q ⊗ Q = λ(c ⊗ x).
 "
 
 /-- `examples/while_coin.qif`. -/
-def whileCoinSrc : String := "-- A single measured loop F : Q ⊸ Q (docs/while-progress.tex, rule (1)):
+def whileCoinSrc : String := "-- A single measured loop F : Q ⊸ Q (docs/operational-semantics.tex §2):
 --
 --   Γ ; x : X ⊢_C S : Bool ⊗ X     X first-order
 --   ------------------------------------------

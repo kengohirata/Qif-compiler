@@ -384,7 +384,7 @@ theorem distinctSites_cast {K : Type} [Lean.Grind.CommRing K] {J : Nat} {d₁ d�
   subst h; exact hnd
 
 /-- Every compiled and unfolded `while` program satisfies the marked-dilation channel theorem
-(`while-progress.tex` eqs. (7) and (10)). -/
+(`docs/operational-semantics.tex` §5.2). -/
 theorem unfoldToClockInstrs_marked_dilation (K : Type) [Scalar K] [CliffordT K]
     (w : WProgram) (n nQ : Nat) (r : Nat) :
     let L : List (ClockInstr K (unfold w n).nSites (qubits nQ ++ [])) :=

@@ -3,7 +3,7 @@ import Qif.Syntax
 /-!
 # Circuit boundaries of typed terms
 
-`Γ ⊢ A` compiles to a circuit `Γ⁺ A⁻ → Γ⁻ A⁺` (`qif-machine.tex`, interface table), leaves in
+`Γ ⊢ A` compiles to a circuit `Γ⁺ A⁻ → Γ⁻ A⁺` (`docs/operational-semantics.tex` §4), leaves in
 left-to-right order.  `ctxPorts` is a direct recursion (rather than `flatMap`) so that
 `ctxPorts s (a :: Γ) = a.ports s ++ ctxPorts s Γ` holds by `rfl`.  All ports are qubits.
 -/
@@ -41,7 +41,7 @@ theorem Gate.ports_ty (g : Gate) : g.ty.ports true = g.ports ∧ g.ty.ports fals
 
 Every port is a qubit: a type's port list of either polarity is `qs k` for its qubit count
 `k = Ty.cnt s a` (`Ty.ports_eq`).  `Ty.pos` / `Ty.neg` are the lengths `a⁺` / `a⁻` of
-`seq-progress.tex` p. 2, and the signed width is `w(a) = a⁺ - a⁻`.
+`docs/manual.md` §4 (`Ty.pos` / `Ty.neg`), and the signed width is `w(a) = a⁺ - a⁻`.
 -/
 
 /-- Number of qubit ports of polarity `positive`. -/

@@ -1,7 +1,7 @@
 import QifProof.Machine.Root
 
 /-!
-# The worked examples of `docs/seq-progress.tex` (pp. 15–17)
+# Worked higher-order finite compilation examples (`docs/operational-semantics.tex` §4)
 
 Each example is compiled by the executable machine compiler and the resulting flat circuit is
 checked by the kernel (`decide +kernel`).  The generic theorem `compileQ_lower` then shows,

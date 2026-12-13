@@ -1,7 +1,7 @@
 import QifProof.Machine.Spec
 
 /-!
-# Soundness of the invoke rule (`docs/seq-progress.tex` pp. 13–14)
+# Soundness of the invoke rule (`docs/operational-semantics.tex` §4)
 
 `invokeRule κ v` hands a received value `v : V_A(n, e)` to a client `κ : Client A B d f`.
 The main result `invokeRule_wp` states that, as soon as every subcall reply meets its

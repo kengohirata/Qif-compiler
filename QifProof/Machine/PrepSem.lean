@@ -2,7 +2,7 @@ import QifProof.Semantics.Pure
 import Qif.Machine.Prep
 
 /-!
-# Semantics of the preparation pass (`docs/seq-progress.tex` p. 2)
+# Semantics of the preparation pass (`docs/manual.md` §4, `Term.prep`)
 
 `Term.prep` threads fresh qubit variables `t.zctx` after the context and replaces every
 injection `inj k K` by the closure `λx. cast(z₁ ⊗ ⋯ ⊗ z_{K-k} ⊗ x)` over its assigned

@@ -1,7 +1,7 @@
 import Qif.Machine.Data
 
 /-!
-# Commands and rules (`docs/seq-progress.tex` pp. 4–9, 12)
+# Commands and rules (`docs/operational-semantics.tex` §4.2, `docs/manual.md` §4)
 
 A **command** is an operation tag with evaluated data arguments: `eval`, `ap` (application (2)),
 `bind` (4), `invoke` (a client at a return leaf), `split` (5) and `read` (11).  Quoting is a

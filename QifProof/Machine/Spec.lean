@@ -1,7 +1,7 @@
 import QifProof.Machine.Witness
 
 /-!
-# Command specifications and rule soundness (`docs/seq-progress.tex` pp. 13–14)
+# Command specifications and rule soundness (`docs/operational-semantics.tex` §4)
 
 `Cmd.Spec c r` is the semantic content of a reply `r` to the command `c`, in terms of witness
 tensors (`Witness.lean`):

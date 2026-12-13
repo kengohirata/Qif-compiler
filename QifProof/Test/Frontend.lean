@@ -13,7 +13,7 @@ trusted: every theorem depends only on `propext`, `Classical.choice` and `Quot.s
 The source literals are identical to the files under `examples/` (checked at build time by the
 `#eval` at the end of this file, which reads the files; it is not part of any proof).
 
-* **SWITCH (`examples/switch.qif`, the opening program of `docs/qcqc-qif-design.md`).**  It
+* **SWITCH (`examples/switch.qif`, the opening program of `docs/manual.md`).**  It
   elaborates to a closed `main : (Q ⊗ Q) ⊸ Q ⊗ Q` whose coherent part is *the very derivation*
   `Qif.Examples.switchQ` written by hand (same tree, same `Split`s); both pipelines give the
   SWITCH Choi matrix and give `P(+) = 3/4`.  The unsimplified
@@ -34,7 +34,7 @@ set_option maxRecDepth 100000
 
 /-! ## Sources -/
 
-/-- `examples/switch.qif`: verbatim the §1 program of `docs/qcqc-qif-design.md` (new dialect). -/
+/-- `examples/switch.qif`: verbatim the opening quantum SWITCH program (new dialect). -/
 def switchSrc : String := "def Dz = λu. if meas u then |1⟩ else X |1⟩
 def Dx = λu. let d = Dz in H (d (H u))
 

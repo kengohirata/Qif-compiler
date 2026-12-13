@@ -214,8 +214,8 @@ inductive STerm where
   | embed (t : STerm) (pos : Pos)
   | post (op : PostOp) (t : STerm) (pos : Pos)
   | annot (t : STerm) (ty : STy) (pos : Pos)
-  /-- Measured iteration `while x => S` / `while (x : X) => S` (`docs/while-progress.tex`
-  rule (1)): `S : Bool ⊗ X`; `false` exits with the state, `true` runs `S` again. -/
+  /-- Measured iteration `while x => S` / `while (x : X) => S` (`docs/operational-semantics.tex`
+  §2, `cwhile`): `S : Bool ⊗ X`; `false` exits with the state, `true` runs `S` again. -/
   | whileL (p : Pat) (body : STerm) (pos : Pos)
   deriving Repr, Inhabited
 

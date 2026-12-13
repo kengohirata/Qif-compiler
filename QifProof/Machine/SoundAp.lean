@@ -1,7 +1,7 @@
 import QifProof.Machine.Spec
 
 /-!
-# Soundness of application (`docs/seq-progress.tex` (2), pp. 6–9)
+# Soundness of application (`docs/operational-semantics.tex` §4.2)
 
 `apRule_wp`: the application rule establishes the specification of `ap f v`,
 `W(T) = Σ_α W(v)(α) · W(f)(α ⊸ β)`, for each of the five kinds of code:

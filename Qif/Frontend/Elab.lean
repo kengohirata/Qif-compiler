@@ -894,7 +894,7 @@ def build (st : St) (G : List GDef) : (m : Mode) → Core → BM (Built m)
         else .error ⟨.higherOrderWhile, p, s!"the state of while must be first-order data (built \
           from I, Bool, Q, qreg k and ⊗), but it has type {renderTy X}"⟩
       else .error ⟨.higherOrderWhile, p, s!"the state of while must be first-order \
-        (while-progress rule (1): x : X with X first-order), but it has type {renderTy X}; a loop \
+        (`x : X` with `X` first-order), but it has type {renderTy X}; a loop \
         cannot iterate a function"⟩
   | .c, _ => internal ⟨0, 0⟩ "a Q-mode construct in C-mode"
   | .q, _ => internal ⟨0, 0⟩ "a C-mode construct in Q-mode"

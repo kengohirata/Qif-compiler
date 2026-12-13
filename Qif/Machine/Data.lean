@@ -2,7 +2,7 @@ import Qif.Machine.Circ
 import Qif.Machine.Prep
 
 /-!
-# Machine data (`docs/seq-progress.tex` pp. 3–4, 9)
+# Machine data (`docs/operational-semantics.tex` §4.1, `docs/manual.md` §4)
 
 `Val A n e` is a value of type `A` with `n` physical input wires and `e` ordered **side outputs**
 (wires the value owes to its context); `Plan A n e` is a finite computation plan.  Every value

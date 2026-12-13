@@ -70,7 +70,7 @@ def Gate.tyMat : (g : Gate) → Mat K (g.ty.ports true) (g.ty.ports true)
   | .ccx => GateInterp.gmat .ccx
   | .call i k => GateInterp.gmat (.call i k)
 
-/-- The tensor denoted by a derivation (`qif-machine.tex` p. 6, the ideal tensor `C_D`). -/
+/-- The tensor denoted by a derivation (the ideal tensor `C_D`). -/
 def sem : {m : Mode} → {Γ : Ctx} → {a : Ty} → Term m Γ a → CAsn Γ → Asn a → K
   | _, _, _, .var _ _, ρ, β => if β = ρ.1 then 1 else 0
   | _, _, _, .unit, _, _ => 1
