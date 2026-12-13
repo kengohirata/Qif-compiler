@@ -6,6 +6,7 @@ This document summarizes the architecture of the Lean 4 compiler, simulator, and
 
 | Document | Scope |
 | --- | --- |
+| [`docs/operational-semantics.pdf`](operational-semantics.pdf) ([LaTeX](operational-semantics.tex)) | Formal small-step operational semantics (BNF grammars, Gentzen inference rules, worked traces, and Lean cross-references) for all four systems: source QC SOS, coherent controlled-context SOS, first-order CEK machine, and online SWAP-clock. |
 | [`docs/seq-progress.pdf`](seq-progress.pdf) ([LaTeX](seq-progress.tex), [Japanese summary](operational-semantics.ja.md)) | Finite normalization with side outputs: signed widths, `Val`/`Plan` invariants, `bind`, `split`, unrestricted `assocR`/`expose`, `quote`/`read`, logical relation for termination, stack machine, witness tensors. |
 | [`docs/while-progress.pdf`](while-progress.pdf) ([LaTeX](while-progress.tex), [Japanese summary](while-progress.ja.md)) | Measured `while` under coherent control: graded CP fixpoint semantics, finite templates with call slots, one-hot position register, `wait_j^g` SWAPs, round sweeps, single-bit `p₀` measurement, and adequacy. |
 | [`python/check_while_clock.py`](../python/check_while_clock.py), `python/check_marker_saturation.py` | Independent Python cross-checks for the `while` clock benchmarks. |
@@ -40,7 +41,7 @@ This document summarizes the architecture of the Lean 4 compiler, simulator, and
 
 - **Preparation (`Qif/Machine/Prep.lean`):** `Term.prep` eliminates `inj k K` nodes by threading $p = w(A) - w(\Gamma)$ fresh zero-initialized `Q` variables (`t.zctx`), yielding an injection-free, balanced derivation ($w(\Gamma) = w(A)$).
 - **Side-output data (`Qif/Machine/Data.lean`):** `Val A n e` and `Plan A n e` track `n` input wires and `e` side outputs owed to the context, maintaining $n - e = w(A)$ (`n + A.neg = A.pos + e`). Quotations (`Val.quote`, `Env.quote`) turn negative ports of open variables—including `Q ⊸ I` sinks—into ordinary side outputs.
-- **Deterministic stack machine (`Qif/Machine/{Circ,Rules,Stack}.lean`):** `Cmd.rule` dispatches the six commands (`eval`, `ap`, `bind`, `invoke`, `split`, `read`) into continuation-passing `Prog` terms executed by `State.step`. The root program `normalize` evaluates the prepared derivation under `Env.quote` and reads the resulting `Plan` into a forward `Circ (normWidth t)`.
+- **Deterministic stack and CEK machines (`Qif/Machine/{Circ,Rules,Stack,CEK}.lean`):** `Cmd.rule` dispatches the six commands (`eval`, `ap`, `bind`, `invoke`, `split`, `read`) into continuation-passing `Prog` terms executed by `State.step`. `CEK.lean` defunctionalizes all continuations into explicit first-order (`Type 0`) frames `CEKFrame` and an inductive small-step relation `CEKStep`. The root program `normalize` evaluates the prepared derivation under `Env.quote` and reads the resulting `Plan` into a forward `Circ (normWidth t)`.
 - **Boundary arrangement & lowering (`Qif/Compiler.lean`, `Qif/Circuit/Lower.lean`):** `compileQ` wraps `normalizeExec` and `arrange` into `Compiled` (`Circ (cwidth Γ a z)` on `Γ⁺ a⁻ Z → Γ⁻ a⁺`), while `pipeline` produces `CompiledProgram`. `Qif.lower` flattens `Circuit` into multi-controlled `FlatGate` lists (`FlatCircuit`), turning `id`, `regroup`, and `bswap` into zero-gate relabellings and resolving unequal `mux` arm layouts with controlled `fixup` SWAPs.
 
 ---
@@ -64,7 +65,8 @@ This document summarizes the architecture of the Lean 4 compiler, simulator, and
 | `QifProof/Algebra/`, `Linear/` | Ring & positivity laws for `QOmega`; finite-dimensional matrix algebra `Mat K xs ys`; unitarity of `mul`, `kron`, `mux`, `dsum`. |
 | `QifProof/Circuit/` | Standard `GateInterp`; `Circuit.denote_unitary`, `denote_ctrl`; `muxGate` phase-exactness; `lower_run`, `lower_denote_eq`. |
 | `QifProof/Semantics/` | Pure tensor semantics (`sem`), CPM semantics (`cpm`), `sem_simplify`, and `cpm_eq_dilate`. |
-| `QifProof/Machine/` | `Witness`, `Cmd.sound`, `normalize_runs` (via logical relation `GoodV`), `State.step_deterministic`, `sem_prep`, `Compiled.lower_ok`, `compileQ_total`, `compileQ_unique`, `compileQ_sem`, `pipeline_adequate`, `pipeline_lower_adequate`, `compileQ_gates`, `pipeline_gates`. |
+| `QifProof/Machine/` | `Witness`, `Cmd.sound`, `normalize_runs` (via logical relation `GoodV`), `State.step_deterministic`, `CEK` (`cekStep_deterministic`, `cek_progress`, `cek_terminates_and_agrees`), `sem_prep`, `Compiled.lower_ok`, `compileQ_total`, `compileQ_unique`, `compileQ_sem`, `pipeline_adequate`, `pipeline_lower_adequate`, `compileQ_gates`, `pipeline_gates`. |
+| `QifProof/OpSem/` | `QuantumClassical` (`qc_subject_reduction`, `qc_decompose_exists`, `qc_decompose_unique`, `qc_progress`, `qc_graded_adequacy`, `qc_online_clock_adequacy`), `ControlledTerm` (`ctrlStep_preserves_typing`, `ctrlStep_sound`, `ctrlStar_sound`, `switchOpSem_agrees_with_compileQ`), and `WhileClock` (`onlineInit_wf`, `online_deterministic`, `onlineStep_preserves_wf`, `online_round_reaches_test`, `online_progress`, `online_unfold_reachable`). |
 | `QifProof/Sim.lean` | `Sim.run_spec`, `Sim.apply_eq_denote` (sparse simulator equals matrix denotation). |
 | `QifProof/While/GradedLoop.lean` | `whileLoop_fixpoint`, `whileLoop_unique`, `telescoping_eq`, `telescoping_le`. |
 | `QifProof/While/Clock.lean` | `ctrlGate_unitary`, `waitGate_unitary`, `applyList_preserves_oneHot`, `swapClock_recurrence`, `roundReturned_eq_transferPoly`. |
@@ -86,7 +88,8 @@ This document summarizes the architecture of the Lean 4 compiler, simulator, and
 | `Qif/Syntax.lean`, `Qif/Dilate.lean`, `Qif/Simplify.lean` | Typed Q/C derivations, dilation, simplification |
 | `Qif/Frontend/` (`AST`, `Lexer`, `Parser`, `Elab`, `Print`) | Surface syntax parser and bidirectional linear elaborator |
 | `Qif/Circuit/` (`Gate`, `Ports`, `Route`, `Basic`, `Lower`) | Forward gates, structured circuits, flat lowering |
-| `Qif/Machine/` (`Circ`, `Prep`, `Data`, `Rules`, `Stack`) | Preparation, side-output machine, forward instruction IR |
+| `Qif/Machine/` (`Circ`, `Prep`, `Data`, `Rules`, `Stack`, `CEK`) | Preparation, side-output machine, first-order CEK machine, forward instruction IR |
+| `Qif/OpSem/` (`QuantumClassical`, `ControlledTerm`, `WhileClock`) | Source QC SOS, coherent controlled-context SOS, syntactic online SWAP-clock |
 | `Qif/Compiler.lean`, `Qif/Channel.lean`, `Qif/ParamNames.lean` | `compileQ`, `pipeline`, `CompiledProgram`, channel/Choi extraction |
 | `Qif/While/` (`Template`, `Clock`, `Sim`, `Emit`) | Loop templates, lazy unfolding, SWAP clock, simulator, OpenQASM/diagrams |
 | `Qif/{Qasm,Viz,Sim,Simulate}.lean` | OpenQASM 2/3, ASCII/SVG diagrams, exact $\mathbb{Q}(\zeta_8)$ simulator |

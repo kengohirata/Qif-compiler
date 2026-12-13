@@ -44,4 +44,8 @@ import QifProof.While.Progress
 import QifProof.While.Adequacy
 import QifProof.While.Bridge
 import QifProof.Test.While
+import QifProof.Machine.CEK
+import QifProof.OpSem.QuantumClassical
+import QifProof.OpSem.ControlledTerm
+import QifProof.OpSem.WhileClock
 import QifProof.Audit

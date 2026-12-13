@@ -13,8 +13,9 @@ This manual covers both how to *write and run* Qif programs and how the *compile
 3. [The Qif Surface Language](#3-the-qif-surface-language)
 4. [Finite Compilation Without Adjoints](#4-finite-compilation-without-adjoints)
 5. [Unbounded `while` & the Quantum SWAP Clock](#5-unbounded-while--the-quantum-swap-clock)
-6. [CLI Reference, OpenQASM, Visualizers & Exact Simulator](#6-cli-reference-openqasm-visualizers--exact-simulator)
-7. [Formal Verification Guide (`QifProof`)](#7-formal-verification-guide-qifproof)
+6. [Small-Step Operational Semantics (Inference Rules)](#6-small-step-operational-semantics-inference-rules)
+7. [CLI Reference, OpenQASM, Visualizers & Exact Simulator](#7-cli-reference-openqasm-visualizers--exact-simulator)
+8. [Formal Verification Guide (`QifProof`)](#8-formal-verification-guide-qifproof)
 
 ---
 
@@ -463,7 +464,134 @@ Dividing $85/128$ by $255/256$ gives $P(+ \mid \text{halted by round } 8) = 2/3$
 
 ---
 
-## 6. CLI Reference, OpenQASM, Visualizers & Exact Simulator
+## 6. Small-Step Operational Semantics (Inference Rules)
+
+Every layer of Qif's execution model is specified by an explicit small-step operational semantics formalized and proved sound in Lean 4. A self-contained academic presentation with complete BNF grammars, boxed inference figures, worked quantum SWITCH traces, and an axiom-audit table is compiled in [Operational Semantics Paper (PDF)](operational-semantics.pdf) ([LaTeX source](operational-semantics.tex)).
+
+### 6.1 Source Quantum-Classical Small-Step SOS (`Qif/OpSem/QuantumClassical.lean`)
+
+Closed C-mode programs run over configurations $\langle n, \rho, M \rangle$ consisting of a heap size $n \in \mathbb{N}$, an $n$-qubit density matrix $\rho \in \mathcal{M}_{2^n \times 2^n}(K)$, and a runtime term $M$ with de Bruijn variables $x_k$ and heap wire pointers $q < n$:
+
+```text
+M, N ::= x_k | q | () | tt | ff | ket(b) | (M ⊗ N) | λA. M | M N
+       | let () = M in N | let (x ⊗ y) = M in N | if C then M₁ else M₂
+       | meas M | while (x : X). S | gate(k, c)
+V, W ::= q | () | b | (V ⊗ W) | λA. M | while (x : X). S | gate(k, c)
+E[·] ::= [·] | E N | V E | (E ⊗ N) | (V ⊗ E) | let () = E in N
+       | let (x ⊗ y) = E in N | if E then M₁ else M₂ | meas E
+```
+
+Transitions $\langle n, \rho, M \rangle \xrightarrow{\ell} \langle n', \rho', M' \rangle$ carry loop-cost labels $\ell \in \{\bullet, \mathsf{loop}, \mathsf{meas}(b)\}$ (`QCLabel`), incrementing loop cost only on `while` unfolding:
+
+$$\frac{\mathsf{IsVal}\;V}{\langle n, \rho, E[(\lambda A.\,M)\,V] \rangle \xrightarrow{\bullet} \langle n, \rho, E[M[V/0]] \rangle} \;(\textsc{E-App}\beta) \qquad \frac{}{\langle n, \rho, E[\mathsf{let}\;() = ()\;\mathsf{in}\;N] \rangle \xrightarrow{\bullet} \langle n, \rho, E[N] \rangle} \;(\textsc{E-LetUnit})$$
+
+$$\frac{\mathsf{IsVal}\;V_1 \quad \mathsf{IsVal}\;V_2}{\langle n, \rho, E[\mathsf{let}\;(x \otimes y) = (V_1 \otimes V_2)\;\mathsf{in}\;N] \rangle \xrightarrow{\bullet} \langle n, \rho, E[N[V_1/0, V_2/1]] \rangle} \;(\textsc{E-LetPair})$$
+
+$$\frac{}{\langle n, \rho, E[\mathsf{if}\;\mathsf{tt}\;\mathsf{then}\;M_1\;\mathsf{else}\;M_2] \rangle \xrightarrow{\bullet} \langle n, \rho, E[M_1] \rangle} \;(\textsc{E-IfTrue}) \qquad \frac{}{\langle n, \rho, E[\mathsf{if}\;\mathsf{ff}\;\mathsf{then}\;M_1\;\mathsf{else}\;M_2] \rangle \xrightarrow{\bullet} \langle n, \rho, E[M_2] \rangle} \;(\textsc{E-IfFalse})$$
+
+$$\frac{\mathsf{IsVal}\;V}{\langle n, \rho, E[\mathsf{while}(x:X.\,S)\,V] \rangle \xrightarrow{\mathsf{loop}} \langle n, \rho, E[\mathsf{let}\;(b \otimes y) = S[V/0]\;\mathsf{in}\;\mathsf{if}\;b\;\mathsf{then}\;(\mathsf{while}(x:X.\,S)\,y)\;\mathsf{else}\;y] \rangle} \;(\textsc{E-While})$$
+
+$$\frac{}{\langle n, \rho, E[\mathsf{ket}(b)] \rangle \xrightarrow{\bullet} \langle n+1, \rho \otimes |b\rangle\langle b|, E[n] \rangle} \;(\textsc{E-Ket})$$
+
+$$\frac{\mathsf{wireList?}\;V = \mathsf{some}\;\vec{q} \quad |\vec{q}| = k \quad \mathsf{ValidWires}(n, \vec{q}) \quad \widehat{U}_{\vec{q}} = \mathsf{liftOnWires}(n, \vec{q}, \llbracket c \rrbracket)}{\langle n, \rho, E[\mathsf{gate}(k, c)\,V] \rangle \xrightarrow{\bullet} \langle n, \widehat{U}_{\vec{q}}\,\rho\,\widehat{U}_{\vec{q}}^\dagger, E[V] \rangle} \;(\textsc{E-Gate})$$
+
+$$\frac{q < n \quad b \in \{\mathsf{ff}, \mathsf{tt}\}}{\langle n, \rho, E[\mathsf{meas}\;q] \rangle \xrightarrow{\mathsf{meas}(b)} \langle n, \Pi_{q=b}\,\rho\,\Pi_{q=b}^\dagger, E[b] \rangle} \;(\textsc{E-Meas}_b)$$
+
+Verified theorems in `QifProof/OpSem/QuantumClassical.lean`: `qc_subject_reduction` (linear wire & type preservation), `qc_decompose_exists` & `qc_decompose_unique` (unique redex decomposition), `qcStep_deterministic` & `qc_progress` (with $\operatorname{Tr}(\rho_0) + \operatorname{Tr}(\rho_1) = \operatorname{Tr}(\rho)$ at measurement), `qc_graded_adequacy`, and `qc_online_clock_adequacy`.
+
+### 6.2 Coherent Controlled-Context Small-Step SOS (`Qif/OpSem/ControlledTerm.lean`)
+
+Extending the `QifUnitary` operational semantics of the QC-QC arXiv paper to higher-order $\lambda_{\mathrm{qif}}$, dilated terms `CTerm N S` reduce over a fixed $N$-qubit register (`Fin N`) and $S$ physical sinks (`Fin S`). A controlled evaluation context $\mathcal{E}_c[\cdot]$ does not enter under $\lambda$ and tracks active enclosing `qif` branch assignments $c \in \mathsf{List}(\mathrm{Fin}\;N \times \mathsf{Bool})$:
+
+```text
+M, N ::= x_k | q | () | (M₁ ⊗ M₂) | (M₁ ◁ M₂) | λA. M | M₁ M₂
+       | let () = M₁ in M₂ | let (x ⊗ y) = M₁ in M₂ | let (x ◁ y) = M in (K₁ ◁ K₂)
+       | await M | assocL M | assocR M | interch M
+       | qif C then M₁ else M₀ | (ζ := M₁); M₂ | gate(k, c)
+V, W ::= q | () | (V₁ ⊗ V₂) | (V₁ ◁ V₂) | λA. M | gate(k, c)
+G    ::= q | () | (G₁ ⊗ G₂) | (G₁ ◁ G₂)              (ground values; value forms (ζ⃗ := q⃗); V)
+c    ::= [] | (q, 1) :: c | (q, 0) :: c
+E_[] ::= [·]   E_c ::= F[E_c]   E_{(q,1)::c} ::= qif q then E_c else M₀   E_{(q,0)::c} ::= qif q then M₁ else E_c
+```
+
+Every local rule $\longrightarrow_c$ lifts under $\mathcal{E}_c[\cdot]$:
+
+$$\frac{\langle R, |\psi\rangle \rangle \longrightarrow_c \langle R', |\psi'\rangle \rangle}{\langle \mathcal{E}_c[R], |\psi\rangle \rangle \longrightarrow \langle \mathcal{E}_c[R'], |\psi'\rangle \rangle} \;(\textsc{C-Ctx}) \qquad \frac{\mathsf{IsCVal}\;V}{\langle (\lambda A.\,M)\,V, |\psi\rangle \rangle \longrightarrow_c \langle M[V/0], |\psi\rangle \rangle} \;(\textsc{C-App}\beta)$$
+
+$$\frac{\mathsf{IsCVal}\;V_1, V_2}{\langle \mathsf{let}\;(x \triangleleft y) = (V_1 \triangleleft V_2)\;\mathsf{in}\;(K_1 \triangleleft K_2), |\psi\rangle \rangle \longrightarrow_c \langle (K_1[V_1/0] \triangleleft K_2[V_2/0]), |\psi\rangle \rangle} \;(\textsc{C-LetSeq})$$
+
+$$\frac{\mathsf{IsCVal}\;V_1, V_2}{\langle \mathsf{await}\;(V_1 \triangleleft V_2), |\psi\rangle \rangle \longrightarrow_c \langle (V_1 \otimes V_2), |\psi\rangle \rangle} \;(\textsc{C-Await})$$
+
+$$\frac{\mathsf{IsCVal}\;V_1, V_2, V_3}{\langle \mathsf{assocL}\;((V_1 \triangleleft V_2) \triangleleft V_3), |\psi\rangle \rangle \longrightarrow_c \langle (V_1 \triangleleft (V_2 \triangleleft V_3)), |\psi\rangle \rangle} \;(\textsc{C-AssocL})$$
+
+$$\frac{\mathsf{IsCVal}\;V_1, V_2, V_3}{\langle \mathsf{assocR}\;(V_1 \triangleleft (V_2 \triangleleft V_3)), |\psi\rangle \rangle \longrightarrow_c \langle ((V_1 \triangleleft V_2) \triangleleft V_3), |\psi\rangle \rangle} \;(\textsc{C-AssocR})$$
+
+$$\frac{\mathsf{IsCVal}\;V_1, V_2, V_3, V_4}{\langle \mathsf{interch}\;((V_1 \triangleleft V_2) \otimes (V_3 \triangleleft V_4)), |\psi\rangle \rangle \longrightarrow_c \langle ((V_1 \otimes V_3) \triangleleft (V_2 \otimes V_4)), |\psi\rangle \rangle} \;(\textsc{C-Interch})$$
+
+$$\frac{K_1 \neq x_0}{\langle \mathsf{let}\;(x \triangleleft y) = (\mathsf{qif}\;q\;\mathsf{then}\;M_1\;\mathsf{else}\;M_0)\;\mathsf{in}\;(K_1 \triangleleft K_2), |\psi\rangle \rangle \longrightarrow_c \langle \mathsf{let}\;(x' \triangleleft y) = (\mathsf{qif}\;q\;\mathsf{then}\;K_1[M_1/0]\;\mathsf{else}\;K_1[M_0/0])\;\mathsf{in}\;(x' \triangleleft K_2), |\psi\rangle \rangle} \;(\textsc{C-LetSeqQif})$$
+
+$$\frac{F \in \mathsf{UnaryFrame}}{\langle F[(\zeta \coloneqq q);\,M], |\psi\rangle \rangle \longrightarrow_c \langle (\zeta \coloneqq q);\,F[M], |\psi\rangle \rangle} \;(\textsc{C-SinkLift}) \qquad \frac{\zeta_2 < \zeta_1}{\langle (\zeta_1 \coloneqq q_1);\,(\zeta_2 \coloneqq q_2);\,M, |\psi\rangle \rangle \longrightarrow_c \langle (\zeta_2 \coloneqq q_2);\,(\zeta_1 \coloneqq q_1);\,M, |\psi\rangle \rangle} \;(\textsc{C-SinkSwap})$$
+
+$$\frac{\mathsf{wires}(V) = \vec{q} \quad |\vec{q}| = k \quad \vec{q}\text{ distinct} \quad \mathrm{dom}(c) \cap \vec{q} = \emptyset}{\langle \mathsf{gate}(k, \gamma)\,V, |\psi\rangle \rangle \longrightarrow_c \langle V, (C_c\llbracket \gamma \rrbracket_{\vec{q}})|\psi\rangle \rangle} \;(\textsc{C-Gate})$$
+
+$$\frac{M_i = (\vec{\zeta} \coloneqq \vec{a}_i);\,G_i \quad \vec{\zeta}\text{ sorted} \quad \mathsf{sameGroundShape}(G_1, G_0) \quad \vec{w}_i = \vec{a}_i \mathbin{+\!+} \mathrm{wires}(G_i) \quad \vec{w}_0\text{ distinct} \quad \vec{w}_1 \equiv \vec{w}_0 \quad q \notin \vec{w}_0 \quad \mathrm{dom}(c) \cap \vec{w}_0 = \emptyset}{\langle \mathsf{qif}\;q\;\mathsf{then}\;M_1\;\mathsf{else}\;M_0, |\psi\rangle \rangle \longrightarrow_c \langle (\vec{\zeta} \coloneqq \vec{a}_0);\,(G_0 \triangleleft q), (C_{c, q=1}\lceil\sigma\rceil)|\psi\rangle \rangle} \;(\textsc{C-QifMerge})$$
+
+Verified theorems in `QifProof/OpSem/ControlledTerm.lean`: `ctrlStep_preserves_typing`, `ctrlStep_sound`, `ctrlStar_sound`, `stepCtrlTerm?_sound`, `runCtrlTerm_star`, and exact SWITCH verification (`switchOpSem_reaches_nf`, `switchOpSem_choi_eq`, `switchOpSem_plus_eq` yielding $P(+) = 3/4$, and `switchOpSem_agrees_with_compileQ`).
+
+### 6.3 First-Order Side-Output CEK Machine (`Qif/Machine/CEK.lean`)
+
+`Qif/Machine/CEK.lean` defunctionalizes the higher-order stack `Stack : Type 1` into a purely first-order (`Type 0`) CEK machine over side-output values $\mathcal{V}_A(n,e)$ and plans $\mathcal{T}_A(n,e)$ satisfying $n - e = w(A)$:
+
+```text
+v ∈ V_A(n,e) ::= unit | bitw | wire_k | ⟨v₁, v₂⟩ | ⟨L | R⟩ | lam(t, ρ) | prim(g) | castv(a, b) | exposed_{h_F}(f) | formal_{A,B}
+T ∈ T_A(n,e) ::= ret(v) | pre(P, T) | post(T, P) | keep_k(T) | case(T₀, T₁)
+c            ::= eval(t, ρ) | ap(f, v) | bind(T, κ) | invoke(κ, v) | split(T) | read(T)
+s            ::= ⟨c | K⟩ | ret(a) | K       (K ::= ε | f :: K, 58 first-order CEKFrame constructors)
+```
+
+Representative transitions from the 118-rule relation `CEKStep`:
+
+$$\frac{x = \mathsf{Env.split}\;s\;\rho}{\langle \mathsf{eval}(f\,a, \rho) \mid K \rangle \longrightarrow_{\mathrm{CEK}} \langle \mathsf{eval}(f, x.\rho_1) \mid \mathsf{appEvalArg}(x, a) :: K \rangle} \;(\textsc{CEK-EvalApp})$$
+
+$$\frac{}{\langle \mathsf{ap}(\mathsf{exposed}_{h_F}(f), v) \mid K \rangle \longrightarrow_{\mathrm{CEK}} \langle \mathsf{ap}(f, v) \mid \mathsf{apExposedSplit}(h_F, f, v) :: K \rangle} \;(\textsc{CEK-ApExposed})$$
+
+$$\frac{}{\langle \mathsf{invoke}(\mathsf{expose}_{h_F}, v) \mid K \rangle \longrightarrow_{\mathrm{CEK}} \mathsf{ret}(\mathsf{ret}(\mathsf{exposeVal}(h_F, v))) \mid K} \;(\textsc{CEK-InvokeExpose})$$
+
+$$\frac{}{\langle \mathsf{split}(\mathsf{case}(T_0, T_1)) \mid K \rangle \longrightarrow_{\mathrm{CEK}} \langle \mathsf{split}(T_0) \mid \mathsf{splitCaseL}(T_1) :: K \rangle} \;(\textsc{CEK-SplitCase})$$
+
+$$\frac{}{\mathsf{ret}(L_1, R_1) \mid \mathsf{splitCaseR}(L_0, R_0) :: K \longrightarrow_{\mathrm{CEK}} \mathsf{ret}(\mathsf{case}(L_0, L_1), \mathsf{case}(R_0, R_1)) \mid K} \;(\textsc{CEK-RetSplitCaseR})$$
+
+$$\frac{}{\langle \mathsf{read}(\mathsf{ret}(f)) \mid K \rangle \longrightarrow_{\mathrm{CEK}} \langle \mathsf{ap}(f, \mathsf{quote}_A) \mid \mathsf{readArrowRead}(f) :: K \rangle} \;(\textsc{CEK-ReadArrow}) \qquad \frac{}{\mathsf{ret}(T) \mid \mathsf{rootRead} :: K \longrightarrow_{\mathrm{CEK}} \langle \mathsf{read}(T) \mid K \rangle} \;(\textsc{CEK-RetRootRead})$$
+
+Verified theorems in `QifProof/Machine/CEK.lean`: `step_eq_some_iff`, `cekStep_deterministic`, `cek_progress`, `cmd_runs_to_cek`, `cek_reaches_normalize`, and `cek_terminates_and_agrees` (identical output to `compileQ` and `denoteQ`).
+
+### 6.4 Syntactic Online SWAP-Clock Transition System (`Qif/OpSem/WhileClock.lean`)
+
+The online SWAP-clock system steps directly over compiled loop programs `W : WProgram` and lazily unfolded `ClockList`s:
+
+```text
+ι   ::= gate(G^g) | wait_j^g {f?}     (j ≥ 1, f? : Option Frontier)
+φ   ::= scan(pc, ρ) | test(ρ) | extend(ρ₀)
+S   ::= ⟨r, L, φ⟩ | done(ρ_out)       (ρ ∈ M(posPorts L.nSites ++ qubits L.nQ))
+```
+
+The six small-step rules of `OnlineStep` (`QifProof/OpSem/WhileClock.lean`):
+
+$$\frac{U = \mathsf{onlineGateMat}(K, L, G^g)}{\langle r, L, \mathsf{scan}(\mathsf{gate}(G^g) :: pc, \rho) \rangle \xrightarrow{\bullet} \langle r, L, \mathsf{scan}(pc, U\rho U^\dagger) \rangle} \;(\textsc{Clk-Gate})$$
+
+$$\frac{1 \le j \le L.\mathsf{nSites} \quad W_j^g = \mathsf{onlineWaitMat}(K, L, j, g)}{\langle r, L, \mathsf{scan}(\mathsf{wait}_j^g\{f?\} :: pc, \rho) \rangle \xrightarrow{\bullet} \langle r, L, \mathsf{scan}(pc, W_j^g \rho (W_j^g)^\dagger) \rangle} \;(\textsc{Clk-Wait})$$
+
+$$\frac{}{\langle r, L, \mathsf{scan}([], \rho) \rangle \xrightarrow{\bullet} \langle r, L, \mathsf{test}(\rho) \rangle} \;(\textsc{Clk-ScanEnd}) \qquad \frac{W.\mathsf{root}.n_Q \le L.n_Q}{\langle r, L, \mathsf{test}(\rho) \rangle \xrightarrow{\mathsf{meas}(\mathsf{true})} \mathsf{done}(\mathsf{haltExtract}(W, L, \rho))} \;(\textsc{Clk-TestHalt})$$
+
+$$\frac{}{\langle r, L, \mathsf{test}(\rho) \rangle \xrightarrow{\mathsf{meas}(\mathsf{false})} \langle r, L, \mathsf{extend}(\mathsf{contProject}(L, \rho)) \rangle} \;(\textsc{Clk-TestCont})$$
+
+$$\frac{L' = \mathsf{extend}(W, L) \quad \rho' = \mathsf{embedFresh}(W, L, \rho_0)}{\langle r, L, \mathsf{extend}(\rho_0) \rangle \xrightarrow{\bullet} \langle r + 1, L', \mathsf{scan}(L'.\mathsf{instrs}, \rho') \rangle} \;(\textsc{Clk-Extend})$$
+
+Verified theorems in `QifProof/OpSem/WhileClock.lean`: `onlineInit_wf`, `online_deterministic`, `onlineStep_preserves_wf`, `online_round_reaches_test`, `online_progress` (holding unconditionally even when $\operatorname{Tr}(\rho_{\mathrm{halt}}) = 0$), and `online_unfold_reachable`.
+
+---
+
+## 7. CLI Reference, OpenQASM, Visualizers & Exact Simulator
 
 ### `qifc` Flags (`Cli.lean`)
 
@@ -522,9 +650,9 @@ Because $\sqrt{2} = \omega - \omega^3$ and $i = \omega^2$, every Clifford+T gate
 
 ---
 
-## 7. Formal Verification Guide (`QifProof`)
+## 8. Formal Verification Guide (`QifProof`)
 
-Every claim about compiler correctness in Qif is proved in Lean 4 inside `QifProof/` and audited at build time.
+Every claim about compiler correctness and operational semantics in Qif is proved in Lean 4 inside `QifProof/` and audited at build time.
 
 ### Module Structure
 
@@ -533,18 +661,24 @@ Every claim about compiler correctness in Qif is proved in Lean 4 inside `QifPro
 | `QifProof/Algebra/`, `QifProof/Linear/` | Algebraic identities, exact `QOmega` ring/positivity proofs, finite-dimensional matrices `Mat K xs ys`, unitary/isometry laws, block permutations |
 | `QifProof/Circuit/` | Matrix semantics of `Gate`, `Circuit`, `muxGate`, and flat lowering correctness (`lower_denote`, `lower_run`) |
 | `QifProof/Semantics/` | Pure $\lambda_{\mathrm{qif}}$ tensor semantics (`Pure.lean`), assignment algebra (`Asn.lean`), CPM semantics (`CPM.lean`), syntactic dilation adequacy (`cpm_eq_dilate` in `Adequacy.lean`), and `simplify` soundness (`sem_simplify` in `Simplify.lean`) |
-| `QifProof/Machine/` | Witness tensors (`Witness.lean`), command specifications (`Spec.lean`), per-rule WP proofs (`SoundEval`, `SoundAp`, `SoundPlan`, `SoundInvoke`), logical-relation termination (`Good.lean`), small-step determinism (`Exec.lean`), preparation & layout bridges (`PrepSem`, `Bridge`, `LowerOk`), headline correctness (`Root.lean`), and gate provenance (`DaggerFree.lean`) |
+| `QifProof/Machine/` | Witness tensors (`Witness.lean`), command specifications (`Spec.lean`), per-rule WP proofs (`SoundEval`, `SoundAp`, `SoundPlan`, `SoundInvoke`), logical-relation termination (`Good.lean`), small-step determinism (`Exec.lean`), first-order CEK correctness (`CEK.lean`), preparation & layout bridges (`PrepSem`, `Bridge`, `LowerOk`), main correctness (`Root.lean`), and gate provenance (`DaggerFree.lean`) |
+| `QifProof/OpSem/` | Source quantum-classical SOS (`QuantumClassical.lean`), coherent controlled-context SOS (`ControlledTerm.lean`), and syntactic online SWAP-clock system (`WhileClock.lean`) |
 | `QifProof/While/` | Graded loop semantics (`GradedLoop.lean`), SWAP clock algebra (`Clock.lean`), unfolding preservation & earliest arrival (`Unfold.lean`), operational machine & progress (`Progress.lean`), marked dilation & first-order loop-chain adequacy (`Adequacy.lean`), and executable compiler bridge (`Bridge.lean`) |
 | `QifProof/Test/` | Kernel-checked tests (`Switch`, `SwitchAdequacy`, `Lower`, `Regression`, `SeqProgress`, `Frontend`, `While`, `WhileClock`) |
 
-### Headline Theorems & Proof Boundaries
+### Main Theorems & Proof Boundaries
 
-**Finite programs (`QifProof/Machine/Root.lean`, `DaggerFree.lean`):**
-- **Total & deterministic compilation:** `compileQ_total` proves `compileQ` succeeds on every well-typed `Q`-mode derivation for sufficiently large `fuel`; `compileQ_unique` and `State.step_deterministic` prove the result is unique and fuel-independent.
+**Finite programs (`QifProof/Machine/{Root,CEK,DaggerFree}.lean`):**
+- **Total & deterministic compilation:** `compileQ_total` proves `compileQ` succeeds on every well-typed `Q`-mode derivation for sufficiently large `fuel`; `compileQ_unique` and `State.step_deterministic` prove the result is unique and fuel-independent; `cek_terminates_and_agrees` establishes the same for the first-order CEK machine (`CEKState.cekStep_deterministic`, `CEKState.cek_progress`).
 - **Unconditional semantics preservation:** `compileQ_sem` and `compileQ_denote` prove that for **any** interpretation `[GateInterp K]` of the gate symbols, the compiled circuit (with `z` preparation qubits in $|0\rangle$) equals the pure tensor semantics $\llbracket t \rrbracket_Q$—covering open terms, higher-order cuts, `assocR`, and `expose`.
 - **Dagger-freeness (gate provenance):** `compileQ_gates` and `pipeline_gates` prove that every gate symbol in the compiled circuit already occurs in the source `Q`-mode derivation (or dilated/simplified body).
 - **End-to-end CPM adequacy:** `pipeline_adequate` and `pipeline_lower_adequate` prove that for every `C`-mode derivation, tracing `ζ` and preparing `α` in $|1\rangle$ and `z` in $|0\rangle$ yields the exact CPM semantics $\llbracket M \rrbracket_{\mathrm{CPM}}$.
 - **Simulator soundness:** `Sim.run_spec` and `Sim.apply_eq_denote` prove the sparse $\mathbb{Q}(\zeta_8)$ simulator matches matrix denotation exactly.
+
+**Operational semantics (`QifProof/OpSem/`):**
+- **Source QC SOS (`QuantumClassical.lean`):** `qc_subject_reduction`, `qc_decompose_exists`, `qc_decompose_unique`, `qcStep_deterministic`, `qc_progress`, `qc_graded_adequacy`, and `qc_online_clock_adequacy`.
+- **Controlled SOS (`ControlledTerm.lean`):** `ctrlStep_preserves_typing`, `ctrlStep_sound`, `ctrlStar_sound`, `stepCtrlTerm?_sound`, `runCtrlTerm_star`, and exact SWITCH agreement (`switchOpSem_reaches_nf`, `switchOpSem_choi_eq`, `switchOpSem_plus_eq`, `switchOpSem_agrees_with_compileQ`).
+- **Online SWAP-clock (`WhileClock.lean`):** `onlineInit_wf`, `online_deterministic`, `onlineStep_preserves_wf`, `online_round_reaches_test`, `online_progress`, and `online_unfold_reachable`.
 
 **`while` programs (`QifProof/While/`):**
 - **Graded fixpoint & telescoping:** `whileLoop_fixpoint`, `whileLoop_unique`, `telescoping_eq`, `telescoping_le`.
@@ -554,4 +688,4 @@ Every claim about compiler correctness in Qif is proved in Lean 4 inside `QifPro
 
 ### The Axiom Audit (`QifProof/Audit.lean`)
 
-Every headline theorem and every kernel-checked test is listed in `QifProof/Audit.lean` with `#print axioms` wrapped in `#guard_msgs`. Running `lake build` fails immediately if any proof acquires `sorryAx`, a custom axiom, or `Lean.ofReduceBool` (from `native_decide`). All audited results depend exclusively on Lean's three standard axioms: `propext`, `Classical.choice`, and `Quot.sound` (or a subset thereof).
+Every main theorem and every kernel-checked test is listed in `QifProof/Audit.lean` with `#print axioms` wrapped in `#guard_msgs`. Running `lake build` fails immediately if any proof acquires `sorryAx`, a custom axiom, or `Lean.ofReduceBool` (from `native_decide`). All audited results depend exclusively on Lean's three standard axioms: `propext`, `Classical.choice`, and `Quot.sound` (or a subset thereof).

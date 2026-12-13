@@ -16,6 +16,10 @@ import QifProof.Test.Frontend
 import QifProof.While.Bridge
 import QifProof.Test.WhileClock
 import QifProof.Test.While
+import QifProof.Machine.CEK
+import QifProof.OpSem.QuantumClassical
+import QifProof.OpSem.ControlledTerm
+import QifProof.OpSem.WhileClock
 
 /-!
 # Trusted-base audit
@@ -1157,3 +1161,127 @@ is trusted).  `#guard_msgs` makes `lake build` fail if this ever changes.
 /-- info: 'Qif.While.Test.nested_rounds_6' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Qif.While.Test.nested_rounds_6
+
+/-! ## Operational semantics: CEK machine -/
+
+/-- info: 'Qif.CEKState.step_eq_some_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.CEKState.step_eq_some_iff
+
+/-- info: 'Qif.CEKState.cekStep_deterministic' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.CEKState.cekStep_deterministic
+
+/-- info: 'Qif.CEKState.cek_progress' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.CEKState.cek_progress
+
+/-- info: 'Qif.CEKState.runFuel_eq_of_cekStar_final' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.CEKState.runFuel_eq_of_cekStar_final
+
+/-- info: 'Qif.cmd_runs_to_cek' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.cmd_runs_to_cek
+
+/-- info: 'Qif.cek_reaches_normalize' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.cek_reaches_normalize
+
+/-- info: 'Qif.cek_terminates_and_agrees' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.cek_terminates_and_agrees
+
+/-! ## Operational semantics: quantum/classical reduction -/
+
+/-- info: 'Qif.OpSem.qc_subject_reduction' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.OpSem.qc_subject_reduction
+
+/-- info: 'Qif.OpSem.qc_decompose_exists' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.OpSem.qc_decompose_exists
+
+/-- info: 'Qif.OpSem.qc_decompose_unique' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms Qif.OpSem.qc_decompose_unique
+
+/-- info: 'Qif.OpSem.qcStep_deterministic' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.OpSem.qcStep_deterministic
+
+/-- info: 'Qif.OpSem.qc_progress' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.OpSem.qc_progress
+
+/-- info: 'Qif.OpSem.qc_graded_adequacy' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.OpSem.qc_graded_adequacy
+
+/-- info: 'Qif.OpSem.qc_online_clock_adequacy' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.OpSem.qc_online_clock_adequacy
+
+/-! ## Operational semantics: controlled terms -/
+
+/-- info: 'Qif.OpSem.Ctrl.ctrlStep_preserves_typing' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.OpSem.Ctrl.ctrlStep_preserves_typing
+
+/-- info: 'Qif.OpSem.Ctrl.ctrlStep_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.OpSem.Ctrl.ctrlStep_sound
+
+/-- info: 'Qif.OpSem.Ctrl.ctrlStar_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.OpSem.Ctrl.ctrlStar_sound
+
+/-- info: 'Qif.OpSem.Ctrl.stepCtrlTerm?_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.OpSem.Ctrl.stepCtrlTerm?_sound
+
+/-- info: 'Qif.OpSem.Ctrl.runCtrlTerm_star' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.OpSem.Ctrl.runCtrlTerm_star
+
+/-- info: 'Qif.OpSem.Ctrl.switchOpSem_reaches_nf' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.OpSem.Ctrl.switchOpSem_reaches_nf
+
+/-- info: 'Qif.OpSem.Ctrl.switchOpSem_choi_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.OpSem.Ctrl.switchOpSem_choi_eq
+
+/-- info: 'Qif.OpSem.Ctrl.switchOpSem_plus_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.OpSem.Ctrl.switchOpSem_plus_eq
+
+/-- info: 'Qif.OpSem.Ctrl.switchOpSem_agrees_with_compileQ' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.OpSem.Ctrl.switchOpSem_agrees_with_compileQ
+
+/-! ## Operational semantics: online WHILE clock -/
+
+/-- info: 'Qif.While.onlineInit_wf' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.onlineInit_wf
+
+/-- info: 'Qif.While.online_deterministic' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.online_deterministic
+
+/-- info: 'Qif.While.onlineStep_preserves_wf' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.onlineStep_preserves_wf
+
+/-- info: 'Qif.While.online_round_reaches_test' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.online_round_reaches_test
+
+/-- info: 'Qif.While.online_progress' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.online_progress
+
+/-- info: 'Qif.While.online_unfold_reachable' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Qif.While.online_unfold_reachable

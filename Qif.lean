@@ -16,5 +16,9 @@ import Qif.ParamNames
 import Qif.Frontend
 import Qif.Channel
 import Qif.While
+import Qif.Machine.CEK
+import Qif.OpSem.QuantumClassical
+import Qif.OpSem.ControlledTerm
+import Qif.OpSem.WhileClock
 import Qif.Examples.Switch
 import Qif.Examples.Regression

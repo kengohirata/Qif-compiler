@@ -13,8 +13,9 @@
 3. [表面言語の仕様](#3-表面言語の仕様)
 4. [随伴を使わない有限部分のコンパイル](#4-随伴を使わない有限部分のコンパイル)
 5. [非有界な `while` と量子 SWAP クロック](#5-非有界な-while-と量子-swap-クロック)
-6. [CLI リファレンス（`qifc`）・OpenQASM・回路図・厳密シミュレーション](#6-cli-リファレンスqifcopenqasm回路図厳密シミュレーション)
-7. [形式検証ガイド（`QifProof`）](#7-形式検証ガイドqifproof)
+6. [スモールステップ操作的意味論（推論規則）](#6-スモールステップ操作的意味論推論規則)
+7. [CLI リファレンス（`qifc`）・OpenQASM・回路図・厳密シミュレーション](#7-cli-リファレンスqifcopenqasm回路図厳密シミュレーション)
+8. [形式検証ガイド（`QifProof`）](#8-形式検証ガイドqifproof)
 
 ---
 
@@ -426,7 +427,134 @@ $$a_{\mathrm{out}}(r) = (I - P_g)\,a_{\mathrm{in}}(r) + P_g\,a_{\mathrm{in}}(r -
 
 ---
 
-## 6. CLI リファレンス（`qifc`）・OpenQASM・回路図・厳密シミュレーション
+## 6. スモールステップ操作的意味論（推論規則）
+
+Qif の実行モデルの各階層は、Lean 4 で形式化された明示的なスモールステップ操作的意味論によって定義されている。完全な BNF 文法・箱組の推論規則図・量子 SWITCH の具体的な簡約トレース・公理監査の対応表をまとめた論文形式の仕様は [Operational Semantics Paper (PDF)](operational-semantics.pdf)（[LaTeX ソース](operational-semantics.tex)）を参照。
+
+### 6.1 ソース水準の量子古典スモールステップ SOS（`Qif/OpSem/QuantumClassical.lean`）
+
+閉じた C モードのプログラムは、ヒープサイズ $n \in \mathbb{N}$、$n$ 本の qubit 上の密度行列 $\rho \in \mathcal{M}_{2^n \times 2^n}(K)$、および de Bruijn 変数 $x_k$ とヒープワイヤポインタ $q < n$ を持つ実行時項 $M$ からなる状態 $\langle n, \rho, M \rangle$ の上で簡約される。
+
+```text
+M, N ::= x_k | q | () | tt | ff | ket(b) | (M ⊗ N) | λA. M | M N
+       | let () = M in N | let (x ⊗ y) = M in N | if C then M₁ else M₂
+       | meas M | while (x : X). S | gate(k, c)
+V, W ::= q | () | b | (V ⊗ W) | λA. M | while (x : X). S | gate(k, c)
+E[·] ::= [·] | E N | V E | (E ⊗ N) | (V ⊗ E) | let () = E in N
+       | let (x ⊗ y) = E in N | if E then M₁ else M₂ | meas E
+```
+
+遷移 $\langle n, \rho, M \rangle \xrightarrow{\ell} \langle n', \rho', M' \rangle$ にはループ費用ラベル $\ell \in \{\bullet, \mathsf{loop}, \mathsf{meas}(b)\}$（`QCLabel`）が付き、`while` 展開時のみ $\mathsf{loop}$ となる。
+
+$$\frac{\mathsf{IsVal}\;V}{\langle n, \rho, E[(\lambda A.\,M)\,V] \rangle \xrightarrow{\bullet} \langle n, \rho, E[M[V/0]] \rangle} \;(\textsc{E-App}\beta) \qquad \frac{}{\langle n, \rho, E[\mathsf{let}\;() = ()\;\mathsf{in}\;N] \rangle \xrightarrow{\bullet} \langle n, \rho, E[N] \rangle} \;(\textsc{E-LetUnit})$$
+
+$$\frac{\mathsf{IsVal}\;V_1 \quad \mathsf{IsVal}\;V_2}{\langle n, \rho, E[\mathsf{let}\;(x \otimes y) = (V_1 \otimes V_2)\;\mathsf{in}\;N] \rangle \xrightarrow{\bullet} \langle n, \rho, E[N[V_1/0, V_2/1]] \rangle} \;(\textsc{E-LetPair})$$
+
+$$\frac{}{\langle n, \rho, E[\mathsf{if}\;\mathsf{tt}\;\mathsf{then}\;M_1\;\mathsf{else}\;M_2] \rangle \xrightarrow{\bullet} \langle n, \rho, E[M_1] \rangle} \;(\textsc{E-IfTrue}) \qquad \frac{}{\langle n, \rho, E[\mathsf{if}\;\mathsf{ff}\;\mathsf{then}\;M_1\;\mathsf{else}\;M_2] \rangle \xrightarrow{\bullet} \langle n, \rho, E[M_2] \rangle} \;(\textsc{E-IfFalse})$$
+
+$$\frac{\mathsf{IsVal}\;V}{\langle n, \rho, E[\mathsf{while}(x:X.\,S)\,V] \rangle \xrightarrow{\mathsf{loop}} \langle n, \rho, E[\mathsf{let}\;(b \otimes y) = S[V/0]\;\mathsf{in}\;\mathsf{if}\;b\;\mathsf{then}\;(\mathsf{while}(x:X.\,S)\,y)\;\mathsf{else}\;y] \rangle} \;(\textsc{E-While})$$
+
+$$\frac{}{\langle n, \rho, E[\mathsf{ket}(b)] \rangle \xrightarrow{\bullet} \langle n+1, \rho \otimes |b\rangle\langle b|, E[n] \rangle} \;(\textsc{E-Ket})$$
+
+$$\frac{\mathsf{wireList?}\;V = \mathsf{some}\;\vec{q} \quad |\vec{q}| = k \quad \mathsf{ValidWires}(n, \vec{q}) \quad \widehat{U}_{\vec{q}} = \mathsf{liftOnWires}(n, \vec{q}, \llbracket c \rrbracket)}{\langle n, \rho, E[\mathsf{gate}(k, c)\,V] \rangle \xrightarrow{\bullet} \langle n, \widehat{U}_{\vec{q}}\,\rho\,\widehat{U}_{\vec{q}}^\dagger, E[V] \rangle} \;(\textsc{E-Gate})$$
+
+$$\frac{q < n \quad b \in \{\mathsf{ff}, \mathsf{tt}\}}{\langle n, \rho, E[\mathsf{meas}\;q] \rangle \xrightarrow{\mathsf{meas}(b)} \langle n, \Pi_{q=b}\,\rho\,\Pi_{q=b}^\dagger, E[b] \rangle} \;(\textsc{E-Meas}_b)$$
+
+`QifProof/OpSem/QuantumClassical.lean` で証明済みの定理：`qc_subject_reduction`（線形ワイヤと型の保存）、`qc_decompose_exists`・`qc_decompose_unique`（評価文脈への一意分解）、`qcStep_deterministic`・`qc_progress`（測定時のトレース保存 $\operatorname{Tr}(\rho_0) + \operatorname{Tr}(\rho_1) = \operatorname{Tr}(\rho)$ を含む進行性）、`qc_graded_adequacy`、および `qc_online_clock_adequacy`。
+
+### 6.2 制御付き文脈によるコヒーレント SOS（`Qif/OpSem/ControlledTerm.lean`）
+
+QC-QC の arXiv 論文における `QifUnitary` 操作的意味論を $\lambda_{\mathrm{qif}}$ の高階構成子へ拡張した体系であり、固定された $N$ 本のレジスタ qubit（`Fin N`）と $S$ 本の物理シンク（`Fin S`）上で項 `CTerm N S` を簡約する。制御付き評価文脈 $\mathcal{E}_c[\cdot]$ は $\lambda$ の内部には入らず、包囲する `qif` の分岐条件リスト $c \in \mathsf{List}(\mathrm{Fin}\;N \times \mathsf{Bool})$ を保持する。
+
+```text
+M, N ::= x_k | q | () | (M₁ ⊗ M₂) | (M₁ ◁ M₂) | λA. M | M₁ M₂
+       | let () = M₁ in M₂ | let (x ⊗ y) = M₁ in M₂ | let (x ◁ y) = M in (K₁ ◁ K₂)
+       | await M | assocL M | assocR M | interch M
+       | qif C then M₁ else M₀ | (ζ := M₁); M₂ | gate(k, c)
+V, W ::= q | () | (V₁ ⊗ V₂) | (V₁ ◁ V₂) | λA. M | gate(k, c)
+G    ::= q | () | (G₁ ⊗ G₂) | (G₁ ◁ G₂)              （基底値; 値形式は (ζ⃗ := q⃗); V）
+c    ::= [] | (q, 1) :: c | (q, 0) :: c
+E_[] ::= [·]   E_c ::= F[E_c]   E_{(q,1)::c} ::= qif q then E_c else M₀   E_{(q,0)::c} ::= qif q then M₁ else E_c
+```
+
+各局所規則 $\longrightarrow_c$ は任意の制御付き文脈 $\mathcal{E}_c[\cdot]$ の下で持ち上げられる。
+
+$$\frac{\langle R, |\psi\rangle \rangle \longrightarrow_c \langle R', |\psi'\rangle \rangle}{\langle \mathcal{E}_c[R], |\psi\rangle \rangle \longrightarrow \langle \mathcal{E}_c[R'], |\psi'\rangle \rangle} \;(\textsc{C-Ctx}) \qquad \frac{\mathsf{IsCVal}\;V}{\langle (\lambda A.\,M)\,V, |\psi\rangle \rangle \longrightarrow_c \langle M[V/0], |\psi\rangle \rangle} \;(\textsc{C-App}\beta)$$
+
+$$\frac{\mathsf{IsCVal}\;V_1, V_2}{\langle \mathsf{let}\;(x \triangleleft y) = (V_1 \triangleleft V_2)\;\mathsf{in}\;(K_1 \triangleleft K_2), |\psi\rangle \rangle \longrightarrow_c \langle (K_1[V_1/0] \triangleleft K_2[V_2/0]), |\psi\rangle \rangle} \;(\textsc{C-LetSeq})$$
+
+$$\frac{\mathsf{IsCVal}\;V_1, V_2}{\langle \mathsf{await}\;(V_1 \triangleleft V_2), |\psi\rangle \rangle \longrightarrow_c \langle (V_1 \otimes V_2), |\psi\rangle \rangle} \;(\textsc{C-Await})$$
+
+$$\frac{\mathsf{IsCVal}\;V_1, V_2, V_3}{\langle \mathsf{assocL}\;((V_1 \triangleleft V_2) \triangleleft V_3), |\psi\rangle \rangle \longrightarrow_c \langle (V_1 \triangleleft (V_2 \triangleleft V_3)), |\psi\rangle \rangle} \;(\textsc{C-AssocL})$$
+
+$$\frac{\mathsf{IsCVal}\;V_1, V_2, V_3}{\langle \mathsf{assocR}\;(V_1 \triangleleft (V_2 \triangleleft V_3)), |\psi\rangle \rangle \longrightarrow_c \langle ((V_1 \triangleleft V_2) \triangleleft V_3), |\psi\rangle \rangle} \;(\textsc{C-AssocR})$$
+
+$$\frac{\mathsf{IsCVal}\;V_1, V_2, V_3, V_4}{\langle \mathsf{interch}\;((V_1 \triangleleft V_2) \otimes (V_3 \triangleleft V_4)), |\psi\rangle \rangle \longrightarrow_c \langle ((V_1 \otimes V_3) \triangleleft (V_2 \otimes V_4)), |\psi\rangle \rangle} \;(\textsc{C-Interch})$$
+
+$$\frac{K_1 \neq x_0}{\langle \mathsf{let}\;(x \triangleleft y) = (\mathsf{qif}\;q\;\mathsf{then}\;M_1\;\mathsf{else}\;M_0)\;\mathsf{in}\;(K_1 \triangleleft K_2), |\psi\rangle \rangle \longrightarrow_c \langle \mathsf{let}\;(x' \triangleleft y) = (\mathsf{qif}\;q\;\mathsf{then}\;K_1[M_1/0]\;\mathsf{else}\;K_1[M_0/0])\;\mathsf{in}\;(x' \triangleleft K_2), |\psi\rangle \rangle} \;(\textsc{C-LetSeqQif})$$
+
+$$\frac{F \in \mathsf{UnaryFrame}}{\langle F[(\zeta \coloneqq q);\,M], |\psi\rangle \rangle \longrightarrow_c \langle (\zeta \coloneqq q);\,F[M], |\psi\rangle \rangle} \;(\textsc{C-SinkLift}) \qquad \frac{\zeta_2 < \zeta_1}{\langle (\zeta_1 \coloneqq q_1);\,(\zeta_2 \coloneqq q_2);\,M, |\psi\rangle \rangle \longrightarrow_c \langle (\zeta_2 \coloneqq q_2);\,(\zeta_1 \coloneqq q_1);\,M, |\psi\rangle \rangle} \;(\textsc{C-SinkSwap})$$
+
+$$\frac{\mathsf{wires}(V) = \vec{q} \quad |\vec{q}| = k \quad \vec{q}\text{ 相異なる} \quad \mathrm{dom}(c) \cap \vec{q} = \emptyset}{\langle \mathsf{gate}(k, \gamma)\,V, |\psi\rangle \rangle \longrightarrow_c \langle V, (C_c\llbracket \gamma \rrbracket_{\vec{q}})|\psi\rangle \rangle} \;(\textsc{C-Gate})$$
+
+$$\frac{M_i = (\vec{\zeta} \coloneqq \vec{a}_i);\,G_i \quad \vec{\zeta}\text{ 昇順} \quad \mathsf{sameGroundShape}(G_1, G_0) \quad \vec{w}_i = \vec{a}_i \mathbin{+\!+} \mathrm{wires}(G_i) \quad \vec{w}_0\text{ 相異なる} \quad \vec{w}_1 \equiv \vec{w}_0 \quad q \notin \vec{w}_0 \quad \mathrm{dom}(c) \cap \vec{w}_0 = \emptyset}{\langle \mathsf{qif}\;q\;\mathsf{then}\;M_1\;\mathsf{else}\;M_0, |\psi\rangle \rangle \longrightarrow_c \langle (\vec{\zeta} \coloneqq \vec{a}_0);\,(G_0 \triangleleft q), (C_{c, q=1}\lceil\sigma\rceil)|\psi\rangle \rangle} \;(\textsc{C-QifMerge})$$
+
+`QifProof/OpSem/ControlledTerm.lean` で証明済みの定理：`ctrlStep_preserves_typing`、`ctrlStep_sound`、`ctrlStar_sound`、`stepCtrlTerm?_sound`、`runCtrlTerm_star`、および高階量子 SWITCH における一致定理（`switchOpSem_reaches_nf`、`switchOpSem_choi_eq`、$P(+) = 3/4$ を与える `switchOpSem_plus_eq`、`switchOpSem_agrees_with_compileQ`）。
+
+### 6.3 1 階（`Type 0`）副出力 CEK 抽象機械（`Qif/Machine/CEK.lean`）
+
+`Qif/Machine/CEK.lean` は、ホスト関数をフレームに持つ `Stack : Type 1` を完全に非関数化（defunctionalize）し、不変条件 $n - e = w(A)$ を満たす副出力値 $\mathcal{V}_A(n,e)$ と計算プラン $\mathcal{T}_A(n,e)$ を操作する 1 階（`Type 0`）の CEK 機械を与える。
+
+```text
+v ∈ V_A(n,e) ::= unit | bitw | wire_k | ⟨v₁, v₂⟩ | ⟨L | R⟩ | lam(t, ρ) | prim(g) | castv(a, b) | exposed_{h_F}(f) | formal_{A,B}
+T ∈ T_A(n,e) ::= ret(v) | pre(P, T) | post(T, P) | keep_k(T) | case(T₀, T₁)
+c            ::= eval(t, ρ) | ap(f, v) | bind(T, κ) | invoke(κ, v) | split(T) | read(T)
+s            ::= ⟨c | K⟩ | ret(a) | K       (K ::= ε | f :: K, 58 種の 1 階 CEKFrame)
+```
+
+全 118 規則からなる遷移関係 `CEKStep` の主要な推論規則：
+
+$$\frac{x = \mathsf{Env.split}\;s\;\rho}{\langle \mathsf{eval}(f\,a, \rho) \mid K \rangle \longrightarrow_{\mathrm{CEK}} \langle \mathsf{eval}(f, x.\rho_1) \mid \mathsf{appEvalArg}(x, a) :: K \rangle} \;(\textsc{CEK-EvalApp})$$
+
+$$\frac{}{\langle \mathsf{ap}(\mathsf{exposed}_{h_F}(f), v) \mid K \rangle \longrightarrow_{\mathrm{CEK}} \langle \mathsf{ap}(f, v) \mid \mathsf{apExposedSplit}(h_F, f, v) :: K \rangle} \;(\textsc{CEK-ApExposed})$$
+
+$$\frac{}{\langle \mathsf{invoke}(\mathsf{expose}_{h_F}, v) \mid K \rangle \longrightarrow_{\mathrm{CEK}} \mathsf{ret}(\mathsf{ret}(\mathsf{exposeVal}(h_F, v))) \mid K} \;(\textsc{CEK-InvokeExpose})$$
+
+$$\frac{}{\langle \mathsf{split}(\mathsf{case}(T_0, T_1)) \mid K \rangle \longrightarrow_{\mathrm{CEK}} \langle \mathsf{split}(T_0) \mid \mathsf{splitCaseL}(T_1) :: K \rangle} \;(\textsc{CEK-SplitCase})$$
+
+$$\frac{}{\mathsf{ret}(L_1, R_1) \mid \mathsf{splitCaseR}(L_0, R_0) :: K \longrightarrow_{\mathrm{CEK}} \mathsf{ret}(\mathsf{case}(L_0, L_1), \mathsf{case}(R_0, R_1)) \mid K} \;(\textsc{CEK-RetSplitCaseR})$$
+
+$$\frac{}{\langle \mathsf{read}(\mathsf{ret}(f)) \mid K \rangle \longrightarrow_{\mathrm{CEK}} \langle \mathsf{ap}(f, \mathsf{quote}_A) \mid \mathsf{readArrowRead}(f) :: K \rangle} \;(\textsc{CEK-ReadArrow}) \qquad \frac{}{\mathsf{ret}(T) \mid \mathsf{rootRead} :: K \longrightarrow_{\mathrm{CEK}} \langle \mathsf{read}(T) \mid K \rangle} \;(\textsc{CEK-RetRootRead})$$
+
+`QifProof/Machine/CEK.lean` で証明済みの定理：`step_eq_some_iff`、`cekStep_deterministic`、`cek_progress`、`cmd_runs_to_cek`、`cek_reaches_normalize`、および `compileQ` / `denoteQ` との厳密一致を与える `cek_terminates_and_agrees`。
+
+### 6.4 構文的オンライン SWAP クロック遷移系（`Qif/OpSem/WhileClock.lean`）
+
+オンライン SWAP クロックの遷移系は、コンパイル済みループ列 `W : WProgram` と遅延展開された命令列 `ClockList` の上で直接動作する。
+
+```text
+ι   ::= gate(G^g) | wait_j^g {f?}     (j ≥ 1, f? : Option Frontier)
+φ   ::= scan(pc, ρ) | test(ρ) | extend(ρ₀)
+S   ::= ⟨r, L, φ⟩ | done(ρ_out)       (ρ ∈ M(posPorts L.nSites ++ qubits L.nQ))
+```
+
+`OnlineStep`（`QifProof/OpSem/WhileClock.lean`）の 6 つの推論規則：
+
+$$\frac{U = \mathsf{onlineGateMat}(K, L, G^g)}{\langle r, L, \mathsf{scan}(\mathsf{gate}(G^g) :: pc, \rho) \rangle \xrightarrow{\bullet} \langle r, L, \mathsf{scan}(pc, U\rho U^\dagger) \rangle} \;(\textsc{Clk-Gate})$$
+
+$$\frac{1 \le j \le L.\mathsf{nSites} \quad W_j^g = \mathsf{onlineWaitMat}(K, L, j, g)}{\langle r, L, \mathsf{scan}(\mathsf{wait}_j^g\{f?\} :: pc, \rho) \rangle \xrightarrow{\bullet} \langle r, L, \mathsf{scan}(pc, W_j^g \rho (W_j^g)^\dagger) \rangle} \;(\textsc{Clk-Wait})$$
+
+$$\frac{}{\langle r, L, \mathsf{scan}([], \rho) \rangle \xrightarrow{\bullet} \langle r, L, \mathsf{test}(\rho) \rangle} \;(\textsc{Clk-ScanEnd}) \qquad \frac{W.\mathsf{root}.n_Q \le L.n_Q}{\langle r, L, \mathsf{test}(\rho) \rangle \xrightarrow{\mathsf{meas}(\mathsf{true})} \mathsf{done}(\mathsf{haltExtract}(W, L, \rho))} \;(\textsc{Clk-TestHalt})$$
+
+$$\frac{}{\langle r, L, \mathsf{test}(\rho) \rangle \xrightarrow{\mathsf{meas}(\mathsf{false})} \langle r, L, \mathsf{extend}(\mathsf{contProject}(L, \rho)) \rangle} \;(\textsc{Clk-TestCont})$$
+
+$$\frac{L' = \mathsf{extend}(W, L) \quad \rho' = \mathsf{embedFresh}(W, L, \rho_0)}{\langle r, L, \mathsf{extend}(\rho_0) \rangle \xrightarrow{\bullet} \langle r + 1, L', \mathsf{scan}(L'.\mathsf{instrs}, \rho') \rangle} \;(\textsc{Clk-Extend})$$
+
+`QifProof/OpSem/WhileClock.lean` で証明済みの定理：`onlineInit_wf`、`online_deterministic`、`onlineStep_preserves_wf`、`online_round_reaches_test`、`online_progress`（$\operatorname{Tr}(\rho_{\mathrm{halt}}) = 0$ の場合を含めて無条件に成立）、および `online_unfold_reachable`。
+
+---
+
+## 7. CLI リファレンス（`qifc`）・OpenQASM・回路図・厳密シミュレーション
 
 ### コマンドラインオプション（`Cli.lean`）
 
@@ -485,9 +613,9 @@ $$\mathbb{Q}(\zeta_8) = \mathbb{Q}(\sqrt{2}, i) = \{a + b\omega + c\omega^2 + d\
 
 ---
 
-## 7. 形式検証ガイド（`QifProof`）
+## 8. 形式検証ガイド（`QifProof`）
 
-コンパイラおよびシミュレータの正しさはすべて `QifProof/` 内で Lean 4 の定理として証明されている。
+コンパイラ・操作的意味論・シミュレータの正しさはすべて `QifProof/` 内で Lean 4 の定理として証明されている。
 
 ### モジュール構成
 
@@ -496,18 +624,24 @@ $$\mathbb{Q}(\zeta_8) = \mathbb{Q}(\sqrt{2}, i) = \{a + b\omega + c\omega^2 + d\
 | `QifProof/Algebra/`, `QifProof/Linear/` | `QOmega` の環・非負性、有限次元行列 `Mat K xs ys`、ユニタリ性・直和・ブロック置換 |
 | `QifProof/Circuit/` | ゲート行列、`Circuit` の合成的意味、`muxGate` の位相保存、平坦化 `lower` の正しさ（`lower_denote_eq`, `lower_run`） |
 | `QifProof/Semantics/` | 純粋項の表示的意味（`Pure.lean`）、割当代数（`Asn.lean`）、CPM 意味論（`CPM.lean`）、dilation の adequacy（`cpm_eq_dilate`）、`simplify` の健全性（`sem_simplify`） |
-| `QifProof/Machine/` | 証人テンソル（`Witness.lean`）、命令仕様（`Spec.lean`）、各規則の健全性（`SoundEval`, `SoundAp`, `SoundPlan`, `SoundInvoke`）、論理関係による停止性（`Good.lean`）、スモールステップ決定性（`Exec.lean`）、準備変数と配置の接続（`PrepSem`, `Bridge`, `LowerOk`）、主定理群（`Root.lean`）、順方向ゲート由来保証（`DaggerFree.lean`） |
+| `QifProof/Machine/` | 証人テンソル（`Witness.lean`）、命令仕様（`Spec.lean`）、各規則の健全性（`SoundEval`, `SoundAp`, `SoundPlan`, `SoundInvoke`）、論理関係による停止性（`Good.lean`）、スモールステップ決定性（`Exec.lean`）、1 階 CEK 機械の正しさ（`CEK.lean`）、準備変数と配置の接続（`PrepSem`, `Bridge`, `LowerOk`）、主定理群（`Root.lean`）、順方向ゲート由来保証（`DaggerFree.lean`） |
+| `QifProof/OpSem/` | ソース量子古典 SOS（`QuantumClassical.lean`）、制御付き文脈によるコヒーレント SOS（`ControlledTerm.lean`）、構文的オンライン SWAP クロック（`WhileClock.lean`） |
 | `QifProof/While/` | 次数付きループ不動点（`GradedLoop.lean`）、SWAP クロック代数（`Clock.lean`）、展開保存と最早到達（`Unfold.lean`）、操作機械と progress（`Progress.lean`）、marked dilation と一階ループ鎖の adequacy（`Adequacy.lean`）、実装への橋渡し（`Bridge.lean`） |
 | `QifProof/Test/` | カーネル検査済みテスト（`Switch`, `SwitchAdequacy`, `Lower`, `Regression`, `SeqProgress`, `Frontend`, `While`, `WhileClock`） |
 
 ### 主な証明済み定理と証明範囲
 
 **有限プログラム（`QifProof/Machine/Root.lean`, `DaggerFree.lean`）：**
-- **停止性と決定性：** すべての型付き Q 項に対し十分なステップ上限で `compileQ` が必ず成功すること（`compileQ_total`）、結果が上限に依らず一意であること（`compileQ_unique`, `State.step_deterministic`）。
+- **停止性と決定性：** すべての型付き Q 項に対し十分なステップ上限で `compileQ` が必ず成功すること（`compileQ_total`）、結果が上限に依らず一意であること（`compileQ_unique`, `State.step_deterministic`）、および 1 階 CEK 機械が同一の回路へ停止すること（`cekStep_deterministic`, `cek_progress`, `cek_terminates_and_agrees`）。
 - **無条件の意味保存：** 任意のゲート解釈 `[GateInterp K]` に対し、準備 qubit を $|0\rangle$ に入れたコンパイル済み回路が $\llbracket t \rrbracket_Q$ と一致すること（`compileQ_sem`, `compileQ_denote`）。高階開項や任意の `assocR`・`expose` を制限なく含む。
 - **随伴不使用（ゲート由来）：** 出力回路に含まれるすべてのゲート記号が元の Q 項（または dilation・簡約後の項）に由来すること（`compileQ_gates`, `pipeline_gates`）。
 - **CPM adequacy：** すべての C モード項に対し、$\alpha$ を $|1\rangle$、$z$ を $|0\rangle$ とし $\zeta$ をトレースアウトした出力が $\llbracket M \rrbracket_{\mathrm{CPM}}$ に一致すること（`pipeline_adequate`, `pipeline_lower_adequate`）。
 - **シミュレータの正しさ：** 疎ベクトル計算が回路の行列表現と一致すること（`Sim.run_spec`, `Sim.apply_eq_denote`）。
+
+**操作的意味論（`QifProof/OpSem/`）：**
+- **ソース量子古典 SOS（`QuantumClassical.lean`）：** `qc_subject_reduction`, `qc_decompose_exists`, `qc_decompose_unique`, `qcStep_deterministic`, `qc_progress`, `qc_graded_adequacy`, `qc_online_clock_adequacy`。
+- **制御付き文脈 SOS（`ControlledTerm.lean`）：** `ctrlStep_preserves_typing`, `ctrlStep_sound`, `ctrlStar_sound`, `stepCtrlTerm?_sound`, `runCtrlTerm_star`, `switchOpSem_reaches_nf`, `switchOpSem_choi_eq`, `switchOpSem_plus_eq`, `switchOpSem_agrees_with_compileQ`。
+- **オンライン SWAP クロック（`WhileClock.lean`）：** `onlineInit_wf`, `online_deterministic`, `onlineStep_preserves_wf`, `online_round_reaches_test`, `online_progress`, `online_unfold_reachable`。
 
 **`while` プログラム（`QifProof/While/`）：**
 - **次数付き不動点とトレース：** `whileLoop_fixpoint`, `whileLoop_unique`, `telescoping_eq`, `telescoping_le`。

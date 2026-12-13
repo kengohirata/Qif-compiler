@@ -1,0 +1,1049 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[margin=2.0cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools,booktabs,stmaryrd,array}
+\usepackage{mathpartir}
+\usepackage[section]{placeins}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage{microtype}
+\emergencystretch=1.5em
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
+\setlength{\intextsep}{8pt plus 2pt minus 2pt}
+\mprset{vskip=0.5ex}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+% Standard PL typography macros
+\newcommand{\BNF}{\Coloneqq}
+\newcommand{\sor}{\;\mid\;}
+\newcommand{\Rule}[1]{\textnormal{\textsc{#1}}}
+\newcommand{\Lean}[1]{\textnormal{\texttt{\footnotesize #1}}}
+\newcommand{\sem}[1]{\llbracket #1 \rrbracket}
+\newcommand{\ket}[1]{\lvert #1 \rangle}
+\newcommand{\bra}[1]{\langle #1 \rvert}
+\newcommand{\ketbra}[2]{\lvert #1 \rangle\langle #2 \rvert}
+\newcommand{\Tr}{\operatorname{Tr}}
+
+% Language keywords and connectives
+\newcommand{\lolli}{\multimap}
+\newcommand{\seqc}{\mathbin{\triangleleft}}
+\newcommand{\qif}{\mathsf{qif}}
+\newcommand{\cif}{\mathsf{if}}
+\newcommand{\ifthen}{\mathsf{then}}
+\newcommand{\ifelse}{\mathsf{else}}
+\newcommand{\letin}[2]{\mathsf{let}\;#1 = #2\;\mathsf{in}\;}
+\newcommand{\letunit}[2]{\mathsf{let}\;() = #1\;\mathsf{in}\;#2}
+\newcommand{\letpair}[3]{\mathsf{let}\;(#1 \otimes #2) = #3\;\mathsf{in}\;}
+\newcommand{\letseq}[5]{\mathsf{let}\;(#1 \seqc #2) = #3\;\mathsf{in}\;(#4 \seqc #5)}
+\newcommand{\await}{\mathsf{await}}
+\newcommand{\expose}{\mathsf{expose}}
+\newcommand{\assocL}{\mathsf{assocL}}
+\newcommand{\assocR}{\mathsf{assocR}}
+\newcommand{\interch}{\mathsf{interch}}
+\newcommand{\meas}{\mathsf{meas}}
+\newcommand{\ketop}{\mathsf{ket}}
+\newcommand{\gateop}{\mathsf{gate}}
+\newcommand{\whileop}{\mathsf{while}}
+\newcommand{\ttbit}{\mathsf{tt}}
+\newcommand{\ffbit}{\mathsf{ff}}
+\newcommand{\BoolTy}{\mathsf{Bool}}
+\newcommand{\QTy}{Q}
+\newcommand{\qregTy}{\mathsf{qreg}}
+\newcommand{\ITy}{I}
+\newcommand{\E}{\mathcal{E}}
+\newcommand{\Vty}{\mathcal{V}}
+\newcommand{\Tty}{\mathcal{T}}
+\newcommand{\Kcl}{\mathcal{K}}
+
+% Clean boxed environment for figures of grammars and Gentzen inference rules
+\newsavebox{\opboxcontent}
+\newenvironment{opbox}{%
+  \begin{lrbox}{\opboxcontent}%
+  \begin{minipage}{0.96\textwidth}%
+  \vspace{2pt}\footnotesize
+}{%
+  \vspace{2pt}\end{minipage}\end{lrbox}%
+  \centering\fbox{\usebox{\opboxcontent}}%
+}
+
+\title{\textbf{Operational Semantics for Higher-Order Coherent Quantum Control, Measurement, and Loops}}
+\author{Qif Formal Verification Project}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We present the small-step operational semantics of \textbf{Qif}, a verified compiler and exact simulator combining the higher-order coherent quantum lambda calculus $\lambda_{\mathrm{qif}}$~\cite{HirataTsukadaQif} with quantum measurement, classical branching, and unbounded measured $\whileop$ loops from the companion QC-QC arXiv paper.
+Rather than relying on a single monolithic transition system, the formal development in Lean~4 establishes four complementary operational semantics linked by machine-checked adequacy and soundness theorems:
+(1)~a source-level Selinger--Valiron small-step structural operational semantics (\Lean{QCStep}) for closed quantum-classical programs with dynamic qubit allocation, projective measurement, and graded loop unfolding;
+(2)~a coherent controlled-context small-step semantics (\Lean{CtrlStep}) over a fixed dilated register and physical output sinks, extending the $\mathsf{QifUnitary}$ calculus to higher-order $\lambda_{\mathrm{qif}}$ constructs ($\seqc$, $\mathsf{letSeq}$, $\await$, $\assocL$, $\assocR$, $\interch$, and $\qif$-push);
+(3)~a purely first-order (\texttt{Type 0}) side-output CEK abstract machine (\Lean{CEKStep}) realizing dagger-free normalization of open $\lambda_{\mathrm{qif}}$ derivations with unrestricted $\expose$ and $\assocR$; and
+(4)~a syntactic online SWAP-clock transition system (\Lean{OnlineStep}) stepping compiled loop templates and lazy frontier extensions directly over a one-hot position register.
+Every BNF grammar, Gentzen inference rule, and theorem stated here corresponds directly to verified definitions and axiom-audited proofs in the Lean~4 library (\texttt{Qif/} and \texttt{QifProof/}).
+\end{abstract}
+
+% ============================================================================
+\section{Overview: Four Levels of Operational Semantics}
+\label{sec:overview}
+% ============================================================================
+
+Programming languages that combine higher-order coherent quantum control ($\qif$, linear functions, and sequential composition $\seqc$) with classical control ($\meas$, $\BoolTy$, and unbounded $\whileop$ loops) pose distinct semantic requirements at different levels of abstraction.
+At the source level, a programmer reasons in terms of dynamic qubit allocation, projective measurement branches, and loop unfolding over density matrices.
+Inside the coherent quantum fragment, however, measurements are eliminated by syntactic dilation into fresh inputs $\vec{\alpha}$ and linear sinks $\vec{\zeta} : Q \lolli I$, so execution must remain coherent under enclosing $\qif$ controls.
+Compilation then turns open higher-order dilated terms into dagger-free forward circuits without allocating closure ancillas, using side outputs and a first-order abstract machine.
+Finally, executing an unbounded loop coherently across superimposed branches requires lazy round-by-round unfolding on a one-hot SWAP clock without uncomputing completed prefixes.
+
+To account for all four layers rigorously—and to match every formal component verified in Lean~4—we present four operational semantics and their verified adequacy web in Figure~\ref{fig:adequacy-web}:
+
+\begin{enumerate}
+\item \textbf{Source Quantum-Classical SOS} (\S\ref{sec:qc-sos}, \Lean{Qif.OpSem.QuantumClassical}):
+  A Selinger--Valiron~\cite{SelingerValiron2006} call-by-value structural operational semantics on configurations $\langle n, \rho, E[R] \rangle$ with explicit loop-cost labels ($\det$, $\mathsf{loop}$, $\meas(b)$), proved type-safe, uniquely decomposable, progressive, and adequate for both the graded CP fixpoint semantics and the SWAP-clock channel.
+\item \textbf{Coherent Controlled-Context SOS} (\S\ref{sec:ctrl-sos}; module \Lean{Qif.OpSem.ControlledTerm}):
+  A small-step reduction $\langle \E_c[R], \ket{\psi} \rangle \longrightarrow \langle \E_c[R'], \ket{\psi'} \rangle$ on dilated terms over $N$ register qubits and $S$ physical sinks, directly extending the $\mathsf{QifUnitary}$ operational semantics of the QC-QC arXiv paper to higher-order $\lambda_{\mathrm{qif}}$ combinators, proved type-preserving, sound with respect to ideal tensor semantics, and exact on the higher-order quantum SWITCH ($P(+) = 3/4$).
+\item \textbf{First-Order Side-Output CEK Machine} (\S\ref{sec:cek-machine}, \Lean{Qif.Machine.CEK}):
+  A defunctionalized, purely first-order (\texttt{Type 0}) abstract machine manipulating side-output values $\Vty_A(n,e)$ and plans $\Tty_A(n,e)$ with invariant $n - e = w(A)$, proved deterministic, unconditionally progressive, terminating, and identical in output to \Lean{compileQ} and \Lean{denoteQ}.
+\item \textbf{Syntactic Online SWAP-Clock System} (\S\ref{sec:while-clock}, \Lean{Qif.OpSem.WhileClock}):
+  A six-rule transition system $\langle r, L, \phi \rangle \longrightarrow \langle r', L', \phi' \rangle$ operating directly on compiled loop templates \Lean{WProgram} and unfolded clock lists \Lean{ClockList}, distinguishing shared logical call addresses from distinct physical wait sites $p_j$, proved deterministic, invariant-preserving, progressive even at zero halting probability, and adequate for the least fixpoint semantics.
+\end{enumerate}
+
+\begin{figure}[htbp]
+\begin{opbox}
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=2pt, align=center, font=\footnotesize, inner sep=4pt, minimum width=3.3cm},
+  arr/.style={-{Stealth[length=2.2mm]}, thick},
+  darr/.style={{Stealth[length=2.2mm]}-{Stealth[length=2.2mm]}, thick}
+]
+\node[box] (qc) at (-3.6, 2.2) {\textbf{1. Source QC SOS}\\ \Lean{QCStep} ($\langle n, \rho, E[M]\rangle$)};
+\node[box] (ctrl) at (3.6, 2.2) {\textbf{2. Coherent Controlled SOS}\\ \Lean{CtrlStep} ($\langle \E_c[M], \ket{\psi}\rangle$)};
+\node[box] (cek) at (3.6, -0.3) {\textbf{3. First-Order CEK Machine}\\ \Lean{CEKStep} ($\langle c \mid K\rangle$, \texttt{Type 0})};
+\node[box] (clk) at (-3.6, -0.3) {\textbf{4. Online SWAP-Clock}\\ \Lean{OnlineStep} ($\langle r, L, \phi\rangle$)};
+\node[box, fill=black!4] (sem) at (0, -2.5) {\textbf{Denotational / Graded CP / Circuit Semantics}\\ $\sem{M}_{\mathrm{CPM}}$, $\sem{t}_Q$, $\mathrm{whileLoop}(B_0, D_0)$, \Lean{Circ.denote}};
+
+\draw[darr] (qc) -- node[above, font=\scriptsize, align=center] {syntactic dilation\\(\Lean{dilate} / \Lean{cpm\_eq\_dilate})} (ctrl);
+\draw[arr] (ctrl) -- node[right, font=\scriptsize, align=center] {\Lean{switchOpSem\_agrees\_}\\ \Lean{with\_compileQ}} (cek);
+\draw[arr] (cek) -- node[below right, font=\scriptsize, pos=0.45] {\Lean{cek\_terminates\_and\_agrees}} (sem);
+\draw[arr] (qc) -- node[left, font=\scriptsize, align=center] {\Lean{qc\_online\_clock\_adequacy}} (clk);
+\draw[arr] (qc) -- node[above right, font=\scriptsize, pos=0.35] {\Lean{qc\_graded\_adequacy}} (sem);
+\draw[arr] (clk) -- node[below left, font=\scriptsize, pos=0.45, align=center] {\Lean{online\_unfold\_reachable}\\ \Lean{returnLe\_eq\_gradedSum}} (sem);
+\draw[arr] (ctrl) -- node[above left, font=\scriptsize, pos=0.35] {\Lean{ctrlStar\_sound}} (sem);
+\end{tikzpicture}
+\end{opbox}
+\caption{Overview of the four formalized small-step operational semantics and their machine-checked bridges to denotational, graded CP, and compiled circuit semantics.}
+\label{fig:adequacy-web}
+\end{figure}
+
+% ============================================================================
+\section{Source Quantum-Classical Small-Step Semantics}
+\label{sec:qc-sos}
+% ============================================================================
+
+The source-level quantum-classical semantics models closed C-mode programs operating over a dynamically growing heap of $n$ qubits.
+It follows the density-matrix call-by-value small-step paradigm of Selinger and Valiron~\cite{SelingerValiron2006}, augmented with explicit loop-cost labels (\Lean{QCLabel}) and embedded forward circuits $\gateop(k, c)$ so that every transition aligns directly with the graded CP semantics of $\whileop$ loops.
+
+\subsection{Syntax, Values, and Evaluation Contexts}
+
+\begin{figure}[htbp]
+\begin{opbox}
+\[
+\begin{array}{llrl}
+  \textit{Type} & A, B, C & \BNF &
+    \ITy \sor \BoolTy \sor \qregTy\;k \sor A \otimes B \sor A \seqc B \sor A \lolli B
+    \qquad (\QTy := \qregTy\;1) \\[4pt]
+  \textit{Runtime Term} & M, N & \BNF &
+    x_k \sor q \sor () \sor \ttbit \sor \ffbit \sor \ketop(b) \sor (M \otimes N) \sor \lambda A.\,M \sor M\,N \\
+    & & \sor & \letunit{M}{N} \sor \letpair{x}{y}{M}{N} \\
+    & & \sor & \cif\;M\;\ifthen\;M_1\;\ifelse\;M_2 \sor \meas\;M \sor \whileop(x : X.\,S) \sor \gateop(k, c) \\[4pt]
+  \textit{Value} & V, W & \BNF &
+    q \sor () \sor b \sor (V \otimes W) \sor \lambda A.\,M \\
+    & & \sor & \whileop(x : X.\,S) \sor \gateop(k, c)
+    \qquad (b \in \{\ttbit, \ffbit\}) \\[4pt]
+  \textit{Eval.\ Context} & E[\cdot] & \BNF &
+    [\cdot] \sor E\,N \sor V\,E \sor (E \otimes N) \sor (V \otimes E) \sor \letunit{E}{N} \\
+    & & \sor & \letpair{x}{y}{E}{N} \sor \cif\;E\;\ifthen\;M_1\;\ifelse\;M_2 \sor \meas\;E \\[4pt]
+  \textit{Step Label} & \ell & \BNF &
+    \det \sor \mathsf{loop} \sor \meas(b) \qquad (b \in \{\ffbit, \ttbit\}) \\[4pt]
+  \textit{Configuration} & \mathcal{C} & \BNF &
+    \langle n, \rho, M \rangle \qquad (n \in \mathbb{N},\; \rho \in \mathcal{M}_{2^n \times 2^n}(K))
+\end{array}
+\]
+\end{opbox}
+\caption{Grammar of types, runtime terms (\Lean{RTerm}), values (\Lean{IsVal}), evaluation contexts (\Lean{EvalCtx}), labels (\Lean{QCLabel}), and configurations (\Lean{QCConfig}) in \Lean{Qif/OpSem/QuantumClassical.lean}.}
+\label{fig:qc-grammar}
+\end{figure}
+
+Figure~\ref{fig:qc-grammar} presents the syntax of runtime terms \Lean{RTerm}, syntactic values \Lean{IsVal}, call-by-value left-to-right evaluation contexts \Lean{EvalCtx}, step labels \Lean{QCLabel}, and configurations \Lean{QCConfig}.
+Variables $x_k$ are represented by de~Bruijn indices $k \in \mathbb{N}$; bound names such as $(x \otimes y)$ and $(x : X)$ are shown in concrete notation for readability, while the formalization uses positional de~Bruijn binding:
+\begin{itemize}
+\item $\lambda A.\,M$ and $\whileop(x : X.\,S)$ bind index $0$ in $M$ and $S$, respectively; substitution $M[V/0]$ (\Lean{RTerm.subst0}) replaces index $0$ with closed value $V$ and lowers higher indices.
+\item $\letpair{x}{y}{M}{N}$ binds two linear variables at indices $0$ and $1$ in $N$; simultaneous substitution $N[V_1/0, V_2/1]$ (\Lean{RTerm.substPair}) computes $(N.\Lean{subst}\;0\;V_1).\Lean{subst}\;0\;V_2$.
+\item Heap wire pointers $q \in \mathbb{N}$ denote physical qubit indices in the $n$-qubit register.
+\item A primitive gate or forward instruction list $c : \Lean{Circ}\;k$ is embedded as a value $\gateop(k, c)$ of type $\mathsf{qTupleTy}(k) \lolli \mathsf{qTupleTy}(k)$, where $\mathsf{qTupleTy}(0) = \ITy$, $\mathsf{qTupleTy}(1) = \QTy$, and $\mathsf{qTupleTy}(k+2) = \QTy \otimes \mathsf{qTupleTy}(k+1)$.
+Conversely, \Lean{wireTuple} constructs a nested pair value from a wire list $\vec{q}$, and \Lean{wireList?} recovers $\vec{q}$ when a value is a tuple of heap wire pointers.
+\end{itemize}
+
+\subsection{Linear Variable and Wire Typing}
+
+Linearity on de~Bruijn variables is tracked via environments $\Gamma \in \mathsf{List}(\mathsf{Option}\;\mathsf{Ty})$, where $\mathsf{none}$ marks a consumed variable slot so that de~Bruijn positions remain invariant across context splits (\Lean{SplitOpt}).
+We write $\Gamma = \Gamma_1 \boxplus \Gamma_2$ for \Lean{SplitOpt}, $\mathsf{none}(\Gamma)$ for \Lean{AllNone} (every entry is $\mathsf{none}$), and $\Gamma =_k A$ for \Lean{singleVarCtx} (position $k$ holds $\mathsf{some}\;A$ and all other entries are $\mathsf{none}$).
+Similarly, $\Delta \subseteq \mathbb{N}$ is a list of heap wire pointers, with $\Delta = \Delta_1 \uplus \Delta_2$ denoting order-preserving interleaving (\Lean{WireSplit}) and $\Delta \equiv \Delta'$ denoting list permutation (\Lean{WirePerm}).
+A wire list $\Delta$ satisfies $\mathsf{ValidWires}(n, \Delta)$ if $\Delta$ is duplicate-free (\Lean{Nodup}) and $q < n$ for every $q \in \Delta$.
+Notice that $\whileop(x : X.\,S)$ requires $X$ to be first-order ($X.\Lean{fo} = \mathsf{true}$) and $S$ to depend only on $x$ (no captured outer variables or heap wires), so every loop unfolding produces a fresh closed step without duplicating linear resources.
+
+\begin{figure}[htbp]
+\begin{opbox}
+\begin{mathpar}
+\inferrule[T-Var]
+  {\Gamma =_k A}
+  {n \mid \Gamma; \emptyset \vdash x_k : A}
+
+\inferrule[T-Wire]
+  {\mathsf{none}(\Gamma) \quad q < n}
+  {n \mid \Gamma; [q] \vdash q : \QTy}
+
+\inferrule[T-Unit]
+  {\mathsf{none}(\Gamma)}
+  {n \mid \Gamma; \emptyset \vdash () : \ITy}
+
+\inferrule[T-Bool]
+  {\mathsf{none}(\Gamma)}
+  {n \mid \Gamma; \emptyset \vdash b : \BoolTy}
+
+\inferrule[T-Ket]
+  {\mathsf{none}(\Gamma)}
+  {n \mid \Gamma; \emptyset \vdash \ketop(b) : \QTy}
+
+\inferrule[T-Pair]
+  {\Gamma = \Gamma_1 \boxplus \Gamma_2 \quad \Delta = \Delta_1 \uplus \Delta_2 \\
+   n \mid \Gamma_1; \Delta_1 \vdash M : A \quad n \mid \Gamma_2; \Delta_2 \vdash N : B}
+  {n \mid \Gamma; \Delta \vdash (M \otimes N) : A \otimes B}
+
+\inferrule[T-Lam]
+  {n \mid (\mathsf{some}\;A :: \Gamma); \Delta \vdash M : B}
+  {n \mid \Gamma; \Delta \vdash \lambda A.\,M : A \lolli B}
+
+\inferrule[T-App]
+  {\Gamma = \Gamma_1 \boxplus \Gamma_2 \quad \Delta = \Delta_1 \uplus \Delta_2 \\
+   n \mid \Gamma_1; \Delta_1 \vdash M : A \lolli B \quad n \mid \Gamma_2; \Delta_2 \vdash N : A}
+  {n \mid \Gamma; \Delta \vdash M\,N : B}
+
+\inferrule[T-LetUnit]
+  {\Gamma = \Gamma_1 \boxplus \Gamma_2 \quad \Delta = \Delta_1 \uplus \Delta_2 \\
+   n \mid \Gamma_1; \Delta_1 \vdash M : \ITy \quad n \mid \Gamma_2; \Delta_2 \vdash N : C}
+  {n \mid \Gamma; \Delta \vdash \letunit{M}{N} : C}
+
+\inferrule[T-LetPair]
+  {\Gamma = \Gamma_1 \boxplus \Gamma_2 \quad \Delta = \Delta_1 \uplus \Delta_2 \\
+   n \mid \Gamma_1; \Delta_1 \vdash M : A \otimes B \\
+   n \mid (\mathsf{some}\;A :: \mathsf{some}\;B :: \Gamma_2); \Delta_2 \vdash N : C}
+  {n \mid \Gamma; \Delta \vdash \letpair{x}{y}{M}{N} : C}
+
+\inferrule[T-If]
+  {\Gamma = \Gamma_1 \boxplus \Gamma_2 \quad \Delta = \Delta_1 \uplus \Delta_2 \\
+   n \mid \Gamma_1; \Delta_1 \vdash C : \BoolTy \\
+   n \mid \Gamma_2; \Delta_2 \vdash M_1 : A \quad n \mid \Gamma_2; \Delta_2 \vdash M_2 : A}
+  {n \mid \Gamma; \Delta \vdash \cif\;C\;\ifthen\;M_1\;\ifelse\;M_2 : A}
+
+\inferrule[T-Meas]
+  {n \mid \Gamma; \Delta \vdash M : \QTy}
+  {n \mid \Gamma; \Delta \vdash \meas\;M : \BoolTy}
+
+\inferrule[T-While]
+  {\mathsf{none}(\Gamma) \quad X.\Lean{fo} = \mathsf{true} \\
+   n \mid [\mathsf{some}\;X]; \emptyset \vdash S : \BoolTy \otimes X}
+  {n \mid \Gamma; \emptyset \vdash \whileop(x:X.\,S) : X \lolli X}
+
+\inferrule[T-Gate]
+  {\mathsf{none}(\Gamma) \quad c : \Lean{Circ}\;k}
+  {n \mid \Gamma; \emptyset \vdash \gateop(k, c) : \mathsf{qTupleTy}(k) \lolli \mathsf{qTupleTy}(k)}
+
+\inferrule[T-Perm]
+  {\Delta \equiv \Delta' \quad n \mid \Gamma; \Delta \vdash M : A}
+  {n \mid \Gamma; \Delta' \vdash M : A}
+\end{mathpar}
+\end{opbox}
+\caption{Linear variable and heap-wire typing rules $n \mid \Gamma; \Delta \vdash M : A$ (\Lean{HasType}) in \Lean{Qif/OpSem/QuantumClassical.lean}.}
+\label{fig:qc-typing}
+\end{figure}
+
+\subsection{Small-Step Reduction Rules and Metatheory}
+
+In Figure~\ref{fig:qc-sos}, the small-step transition relation $\langle n, \rho, M \rangle \xrightarrow{\ell} \langle n', \rho', M' \rangle$ (\Lean{QCStep}) reduces the unique redex under an evaluation context $E[\cdot]$.
+Three heap operators act on $\rho \in \mathcal{M}_{2^n \times 2^n}(K)$:
+\begin{itemize}
+\item \textbf{Allocation} (\Lean{allocState}): $\rho \otimes \ketbra{b}{b} \in \mathcal{M}_{2^{n+1}\times 2^{n+1}}(K)$ appends a fresh qubit at index $n$ prepared in basis state $\ket{b}$.
+\item \textbf{Lifted unitary action} (\Lean{liftOnWires}): for distinct wire indices $\vec{q} = [q_0, \dots, q_{k-1}]$ with $q_i < n$, $\widehat{U}_{\vec{q}} = P_{\vec{q}}^\dagger (\sem{c} \otimes I_{n-k}) P_{\vec{q}}$ applies the $k$-qubit circuit denotation $\sem{c}$ to wires $\vec{q}$, where $P_{\vec{q}}$ is the wire-gathering permutation unitary (\Lean{wirePermMat}).
+\item \textbf{Binary projective measurement} (\Lean{measBranch}): for $q < n$ and $b \in \{\ffbit, \ttbit\}$, $\Pi_{q=b}$ is the orthogonal projector selecting computational basis states with bit $b$ at wire $q$ ($\Pi_{q=0} + \Pi_{q=1} = I$), producing subnormalized post-measurement state $\Pi_{q=b}\,\rho\,\Pi_{q=b}^\dagger$ (representing branch outcome and its probability $\Tr(\Pi_{q=b}\,\rho\,\Pi_{q=b}^\dagger)$ jointly).
+\end{itemize}
+
+\begin{figure}[htbp]
+\begin{opbox}
+\begin{mathpar}
+\inferrule[E-App$\beta$]
+  {\Lean{IsVal}\;V}
+  {\langle n, \rho, E[(\lambda A.\,M)\,V] \rangle \xrightarrow{\det} \langle n, \rho, E[M[V/0]] \rangle}
+
+\inferrule[E-LetUnit]
+  { }
+  {\langle n, \rho, E[\letunit{()}{N}] \rangle \xrightarrow{\det} \langle n, \rho, E[N] \rangle}
+
+\inferrule[E-LetPair]
+  {\Lean{IsVal}\;V_1 \quad \Lean{IsVal}\;V_2}
+  {\langle n, \rho, E[\letpair{x}{y}{(V_1 \otimes V_2)}{N}] \rangle \xrightarrow{\det} \langle n, \rho, E[N[V_1/0, V_2/1]] \rangle}
+
+\inferrule[E-IfTrue]
+  { }
+  {\langle n, \rho, E[\cif\;\ttbit\;\ifthen\;M_1\;\ifelse\;M_2] \rangle \xrightarrow{\det} \langle n, \rho, E[M_1] \rangle}
+
+\inferrule[E-IfFalse]
+  { }
+  {\langle n, \rho, E[\cif\;\ffbit\;\ifthen\;M_1\;\ifelse\;M_2] \rangle \xrightarrow{\det} \langle n, \rho, E[M_2] \rangle}
+
+\inferrule[E-While]
+  {\Lean{IsVal}\;V}
+  {\langle n, \rho, E[\whileop(x:X.\,S)\,V] \rangle \xrightarrow{\mathsf{loop}}
+   \langle n, \rho, E[\letpair{b}{y}{S[V/0]}{\cif\;b\;\ifthen\;(\whileop(x:X.\,S)\,y)\;\ifelse\;y}] \rangle}
+
+\inferrule[E-Ket]
+  { }
+  {\langle n, \rho, E[\ketop(b)] \rangle \xrightarrow{\det} \langle n+1, \rho \otimes \ketbra{b}{b}, E[n] \rangle}
+
+\inferrule[E-Gate]
+  {\Lean{wireList?}\;V = \mathsf{some}\;\vec{q} \quad |\vec{q}| = k \\
+   \mathsf{ValidWires}(n, \vec{q}) \quad \widehat{U}_{\vec{q}} = \Lean{liftOnWires}\;n\;\vec{q}\;\sem{c}}
+  {\langle n, \rho, E[\gateop(k, c)\,V] \rangle \xrightarrow{\det} \langle n, \widehat{U}_{\vec{q}}\,\rho\,\widehat{U}_{\vec{q}}^\dagger, E[V] \rangle}
+
+\inferrule[E-Meas$_b$]
+  {q < n \quad b \in \{\ffbit, \ttbit\}}
+  {\langle n, \rho, E[\meas\;q] \rangle \xrightarrow{\meas(b)} \langle n, \Pi_{q=b}\,\rho\,\Pi_{q=b}^\dagger, E[b] \rangle}
+\end{mathpar}
+\end{opbox}
+\caption{Small-step SOS rules for \Lean{QCStep} in \Lean{QifProof/OpSem/QuantumClassical.lean}.}
+\label{fig:qc-sos}
+\end{figure}
+
+The configuration invariant $\mathsf{WF}(\langle n, \rho, M \rangle, \Delta, A)$ (\Lean{QCConfig.WF}) stands for $\mathsf{ValidWires}(n, \Delta) \land (n \mid []; \Delta \vdash M : A)$.
+The safety, decomposition, progress, and adequacy theorems below are verified in module \Lean{QifProof/OpSem/QuantumClassical.lean}.
+
+\begin{theorem}[Subject Reduction]
+\label{thm:qc-sr}
+If $\mathsf{WF}(\mathcal{C}, \Delta, A)$ and $\mathcal{C} \xrightarrow{\ell} \mathcal{C}'$, then there exists $\Delta'$ such that $\mathsf{WF}(\mathcal{C}', \Delta', A)$.
+\textup{(\Lean{qc\_subject\_reduction})}
+\end{theorem}
+
+\begin{theorem}[Unique Evaluation-Context Decomposition]
+\label{thm:qc-decomp}
+Every closed well-typed term $M$ satisfying $\mathsf{ValidWires}(n, \Delta)$ and $n \mid []; \Delta \vdash M : A$ is either a value ($\Lean{IsVal}\;M$) or decomposes as $M = E[R]$ for a redex $R$ ($\Lean{IsRedex}\;n\;R$).
+Moreover, if $E_1[R_1] = E_2[R_2]$ with $\Lean{IsRedex}\;n_1\;R_1$ and $\Lean{IsRedex}\;n_2\;R_2$, then $E_1 = E_2$ and $R_1 = R_2$.
+\textup{(\Lean{qc\_decompose\_exists}, \Lean{qc\_decompose\_unique})}
+\end{theorem}
+
+\begin{theorem}[Determinism and Progress]
+\label{thm:qc-progress}
+For any fixed label $\ell$, $\mathcal{C} \xrightarrow{\ell} \mathcal{C}_1$ and $\mathcal{C} \xrightarrow{\ell} \mathcal{C}_2$ imply $\mathcal{C}_1 = \mathcal{C}_2$.
+Furthermore, every well-formed configuration $\mathcal{C} = \langle n, \rho, M \rangle$ satisfies one of three disjoint cases:
+\begin{enumerate}
+\item $M$ is a value ($\Lean{IsVal}\;M$);
+\item $\mathcal{C}$ takes a unique deterministic ($\det$) or loop-unfolding ($\mathsf{loop}$) transition $\mathcal{C} \xrightarrow{\ell} \mathcal{C}'$ to a well-formed configuration; or
+\item $M = E[\meas\;q]$ with $q < n$, and both measurement transitions $\mathcal{C} \xrightarrow{\meas(\ffbit)} \mathcal{C}_0$ and $\mathcal{C} \xrightarrow{\meas(\ttbit)} \mathcal{C}_1$ yield well-formed configurations satisfying trace conservation $\Tr(\rho_0) + \Tr(\rho_1) = \Tr(\rho)$.
+\end{enumerate}
+\textup{(\Lean{qcStep\_deterministic}, \Lean{qc\_progress})}
+\end{theorem}
+
+To connect source reductions to loop denotations, \Lean{evalQC} sums subnormalized reduced density matrices across all measurement outcomes up to fuel $F$ and at most $b$ loop unfoldings (\Lean{While.Graded.returnLe}).
+When a loop body $S$ realizes a step specification \Lean{StepCPSpec} for exiting CP map $B_0$ and continuing CP map $D_0$ in at most $f_S$ non-loop steps, bounded operational evaluation coincides with both the graded CP series and the online SWAP-clock cumulative channel.
+
+\begin{theorem}[Graded and SWAP-Clock Adequacy]
+\label{thm:qc-adequacy}
+Suppose $S$ satisfies $\Lean{StepCPSpec}\;K\;w\;f_S\;B_0\;D_0\;S$, let $\vec{q}$ satisfy $|\vec{q}| = w$ and $\mathsf{ValidWires}(n, \vec{q})$, and let $F \ge (b+1)(f_S + 3)$. Then
+\[
+  \Lean{evalQC}\;K\;w\;F\;b\;n\;\rho\;(\whileop(x:X.\,S)\;\vec{q})
+  \;=\;
+  \bigl(\Lean{Graded.returnLe}\;(\Lean{gConst}\;B_0)\;(\Lean{gConst}\;D_0)\;b\bigr)(\rho|_{\vec{q}}).
+\]
+In particular, when $B_0 = \Lean{loopExitOp}\;U\;e_0$ and $D_0 = \Lean{loopContOp}\;U\;e_0$ for a unitary step $U$ with initial ancilla state $e_0$, and $b = n_{\mathrm{loop}} + 1$ with $n_{\mathrm{loop}} \le N$, this operational result also equals
+\[
+  \Lean{cumulativeChannel}\;(\Lean{loopChain}\;e_0\;U\;N)\;e_0^{\otimes (N+1)}\;(n_{\mathrm{loop}} + 1)\;(\rho|_{\vec{q}}).
+\]
+\textup{(\Lean{qc\_graded\_adequacy}, \Lean{qc\_online\_clock\_adequacy})}
+\end{theorem}
+
+% ============================================================================
+\section{Coherent Controlled-Context Small-Step Semantics}
+\label{sec:ctrl-sos}
+% ============================================================================
+
+While \Lean{QCStep} captures source-level C-mode execution, coherent control via $\qif$ lives in the dilated Q-mode fragment.
+Syntactic dilation (\Lean{Qif.Dilate}) translates a finite C-mode derivation $\Gamma; \Delta \vdash_C M : A$ into a pure Q-mode derivation
+\[
+  \Delta^\sharp,\; \vec{\alpha} : \QTy,\; \vec{\zeta} : (\QTy \lolli \ITy) \;\vdash_Q\; M^\sharp : A^\sharp,
+\]
+where $\BoolTy^\sharp = \QTy$, fresh environment inputs $\vec{\alpha}$ are prepared in $\ket{1}$, $\meas$ copies the complement via $\mathrm{CX}$ into a sink $\zeta$, classical $\cif$ awaits a $\mathsf{mux}$ and discards the control qubit into a sink (padding unbalanced arms via \Lean{drain}), and each sink $\zeta$ occupies a negative output port traced out at the end.
+
+In the QC-QC arXiv paper, the $\mathsf{QifUnitary}$ operational semantics reduces first-order dilated terms under controlled contexts $\E_c[\cdot]$ that record enclosing $\qif$ branch conditions.
+Here we formalize \Lean{Qif.OpSem.ControlledTerm}, which extends $\mathsf{QifUnitary}$ to full higher-order $\lambda_{\mathrm{qif}}$ over a fixed register of $N$ qubits ($\mathrm{Fin}\;N$) and $S$ physical output sinks ($\mathrm{Fin}\;S$).
+
+\subsection{Syntax, Value Forms, and Controlled Contexts}
+
+\begin{figure}[htbp]
+\begin{opbox}
+\[
+\begin{array}{llrl}
+  \textit{Dilated Term} & M, N & \BNF &
+    x_k \sor q \sor () \sor (M_1 \otimes M_2) \sor (M_1 \seqc M_2) \sor \lambda A.\,M \sor M_1\,M_2 \\
+    & & \sor & \letunit{M_1}{M_2} \sor \letpair{x}{y}{M_1}{M_2} \\
+    & & \sor & \letseq{x}{y}{M}{K_1}{K_2} \sor \await\;M \sor \assocL\;M \sor \assocR\;M \\
+    & & \sor & \interch\;M \sor \qif\;C\;\ifthen\;M_1\;\ifelse\;M_0 \sor (\zeta \coloneqq M_1);\;M_2 \sor \gateop(k, c) \\[4pt]
+  \textit{Value} & V, W & \BNF &
+    q \sor () \sor (V_1 \otimes V_2) \sor (V_1 \seqc V_2) \sor \lambda A.\,M \sor \gateop(k, c) \\[4pt]
+  \textit{Ground Value} & G & \BNF &
+    q \sor () \sor (G_1 \otimes G_2) \sor (G_1 \seqc G_2) \\[4pt]
+  \textit{Value Form} & W_{\mathrm{form}} & \BNF &
+    (\zeta_1 \coloneqq q_1);\,\dots;\,(\zeta_m \coloneqq q_m);\;V
+    \qquad (\text{abbr. } (\vec{\zeta} \coloneqq \vec{q});\;V) \\[4pt]
+  \textit{Unary Frame} & F[\cdot] & \BNF &
+    [\cdot]\,M_2 \sor M_1\,[\cdot] \sor ([\cdot] \otimes M_2) \sor (M_1 \otimes [\cdot]) \\
+    & & \sor & ([\cdot] \seqc M_2) \sor (M_1 \seqc [\cdot]) \sor \letunit{[\cdot]}{M_2} \sor \letunit{M_1}{[\cdot]} \\
+    & & \sor & \letpair{x}{y}{[\cdot]}{M_2} \sor \letseq{x}{y}{[\cdot]}{K_1}{K_2} \\
+    & & \sor & \await\;[\cdot] \sor \assocL\;[\cdot] \sor \assocR\;[\cdot] \sor \interch\;[\cdot] \\
+    & & \sor & \qif\;[\cdot]\;\ifthen\;M_1\;\ifelse\;M_0 \sor (\zeta \coloneqq [\cdot]);\;M_2 \sor (\zeta \coloneqq q);\;[\cdot] \\[4pt]
+  \textit{Controls} & c & \BNF &
+    [] \sor (q, 1) :: c \sor (q, 0) :: c \qquad (q \in \mathrm{Fin}\;N) \\[4pt]
+  \textit{Ctrl.\ Context} & \E_{[]}[\cdot] & \BNF & [\cdot] \\
+    & \E_c[\cdot] & \BNF & F[\E_c[\cdot]] \\
+    & \E_{(q,1)::c}[\cdot] & \BNF & \qif\;q\;\ifthen\;\E_c[\cdot]\;\ifelse\;M_0 \\
+    & \E_{(q,0)::c}[\cdot] & \BNF & \qif\;q\;\ifthen\;M_1\;\ifelse\;\E_c[\cdot]
+\end{array}
+\]
+\end{opbox}
+\caption{Grammar of dilated terms (\Lean{CTerm}), values (\Lean{IsCVal}), ground values (\Lean{IsGroundVal}), value forms, unary frames (\Lean{UnaryFrame}), and controlled contexts (\Lean{CtrlCtx}) in \Lean{Qif/OpSem/ControlledTerm.lean}.}
+\label{fig:ctrl-grammar}
+\end{figure}
+
+Figure~\ref{fig:ctrl-grammar} defines the syntax and controlled evaluation contexts.
+Three conventions are directly fixed by the Lean formalization:
+\begin{enumerate}
+\item Following the default \texttt{new} dialect, $\qif\;C\;\ifthen\;M_1\;\ifelse\;M_0$ selects $M_1$ when qubit $C$ is in state $\ket{1}$ and $M_0$ when $C$ is in state $\ket{0}$.
+\item Sinks are represented as terms $(\zeta \coloneqq M_1);\; M_2$ (\Lean{CTerm.sink}), typed by consuming $M_1 : \QTy$ and adding physical sink $\zeta \in \mathrm{Fin}\;S$ to the sink context $\Omega$:
+  \[
+    \inferrule[TC-Sink]
+      {\Gamma = \Gamma_1 \boxplus \Gamma_2 \quad \Delta = \Delta_1 \uplus \Delta_2 \quad \Omega = \Omega_1 \uplus \Omega_2 \\
+       \Gamma_1; \Delta_1; \Omega_1 \vdash M_1 : \QTy \quad \Gamma_2; \Delta_2; \Omega_2 \vdash M_2 : A}
+      {\Gamma; \Delta; (\zeta :: \Omega) \vdash (\zeta \coloneqq M_1);\;M_2 : A}
+  \]
+  and $\qif$ shares $\Gamma_2; \Delta_2; \Omega_2$ across $M_1$ and $M_0$ to yield type $A \seqc \QTy$ (\Lean{HasCType.qif}).
+\item Controlled contexts $\E_c[\cdot]$ do \emph{not} descend under $\lambda$-abstractions (call-by-value), and record the list $c \in \mathsf{List}(\mathrm{Fin}\;N \times \mathsf{Bool})$ of enclosing $\qif$ branch conditions from the root to the hole.
+\end{enumerate}
+
+\subsection{Controlled Small-Step Reduction Rules}
+
+Configurations are pairs $\langle M, \ket{\psi} \rangle$ where $M : \Lean{CTerm}\;N\;S$ and $\ket{\psi} \in (\mathbb{C}^2)^{\otimes N}$.
+A global step $\langle \E_c[R], \ket{\psi} \rangle \longrightarrow \langle \E_c[R'], \ket{\psi'} \rangle$ (\Lean{CtrlStep.ctxStep}) lifts a local redex transition $\langle R, \ket{\psi} \rangle \longrightarrow_c \langle R', \ket{\psi'} \rangle$ (\Lean{LocalCtrlStep}) under any controlled context $\E_c[\cdot]$.
+All 28 local constructors fall into three groups shown in Figure~\ref{fig:ctrl-sos}:
+
+\begin{itemize}
+\item \textbf{Pure $\lambda_{\mathrm{qif}}$ rules} (9 rules, preserving $\ket{\psi}$): standard linear $\beta$, $\mathsf{letUnit}$, $\mathsf{letPair}$, $\mathsf{letSeq}$, $\await$, $\assocL$, $\assocR$, $\interch$, plus the distribution rule \Rule{C-LetSeqQif} which pushes the left continuation $K_1 \neq x_0$ into a $\qif$ whose condition is a wire $q$ so that higher-order branches (such as $\lambda$-abstractions in the quantum SWITCH) can evaluate to ground value forms before merging.
+\item \textbf{Sink extrusion and canonical sorting} (17 rules, preserving $\ket{\psi}$): \Rule{C-SinkLift} commutes $(\zeta \coloneqq q);\;R$ outward across any unary structural frame $F$ (for every frame constructor where the sink sits in an evaluated or direct argument slot), and \Rule{C-SinkSwap} sorts adjacent sink prefixes in strictly ascending sink order ($\zeta_2 < \zeta_1$).
+\item \textbf{Controlled quantum state rules} (2 rules, transforming $\ket{\psi}$):
+  \Rule{C-Gate} applies $\sem{\gamma}$ on distinct wires $\vec{q}$ controlled by $c$, written $C_c \sem{\gamma}_{\vec{q}}$, requiring $\mathrm{dom}(c) \cap \vec{q} = \emptyset$.
+  \Rule{C-QifMerge} (\Lean{ctrlPermMerge}) fires when both branches of $\qif\;q\;\ifthen\;M_1\;\ifelse\;M_0$ are canonicalized ground value forms $M_1 = (\vec{\zeta} \coloneqq \vec{a}_1);\;G_1$ and $M_0 = (\vec{\zeta} \coloneqq \vec{a}_0);\;G_0$ with strictly sorted identical sink lists $\vec{\zeta}$, identical ground constructor skeleton (\Lean{sameGroundShape}), duplicate-free wire sequence $\vec{w}_0 = \vec{a}_0 \mathbin{+\!+} \mathrm{wires}(G_0)$ disjoint from $\{q\} \cup \mathrm{dom}(c)$, and $\vec{w}_1 = \vec{a}_1 \mathbin{+\!+} \mathrm{wires}(G_1)$ a permutation of $\vec{w}_0$.
+  It directly applies the controlled wire permutation $C_{c,\, q=1}\lceil \sigma \rceil$ aligning $\vec{w}_1$ to $\vec{w}_0$ (\Lean{permWiresMat}) and collapses the $\qif$ to $(\vec{\zeta} \coloneqq \vec{a}_0);\;(G_0 \seqc q)$.
+  (Compared to the first-order $\mathsf{QifUnitary}$ presentation in the QC-QC arXiv paper, which introduces a fresh $\mathsf{let}$-bound $\mathsf{C}\lceil\sigma\rceil$ gate to be executed on the next step, \Rule{C-QifMerge} combines the permutation and canonicalization atomically in one transition.)
+\end{itemize}
+
+\begin{figure}[htbp]
+\begin{opbox}
+\begin{mathpar}
+\inferrule[C-Ctx]
+  {\langle R, \ket{\psi} \rangle \longrightarrow_c \langle R', \ket{\psi'} \rangle}
+  {\langle \E_c[R], \ket{\psi} \rangle \longrightarrow \langle \E_c[R'], \ket{\psi'} \rangle}
+
+\inferrule[C-App$\beta$]
+  {\Lean{IsCVal}\;V}
+  {\langle (\lambda A.\,M)\,V, \ket{\psi} \rangle \longrightarrow_c \langle M[V/0], \ket{\psi} \rangle}
+
+\inferrule[C-LetUnit]
+  { }
+  {\langle \letunit{()}{M_2}, \ket{\psi} \rangle \longrightarrow_c \langle M_2, \ket{\psi} \rangle}
+
+\inferrule[C-LetPair]
+  {\Lean{IsCVal}\;V_1 \quad \Lean{IsCVal}\;V_2}
+  {\langle \letpair{x}{y}{(V_1 \otimes V_2)}{M_2}, \ket{\psi} \rangle \longrightarrow_c \langle M_2[V_1/0, V_2/1], \ket{\psi} \rangle}
+
+\inferrule[C-LetSeq]
+  {\Lean{IsCVal}\;V_1 \quad \Lean{IsCVal}\;V_2}
+  {\langle \letseq{x}{y}{(V_1 \seqc V_2)}{K_1}{K_2}, \ket{\psi} \rangle \longrightarrow_c \langle (K_1[V_1/0] \seqc K_2[V_2/0]), \ket{\psi} \rangle}
+
+\inferrule[C-Await]
+  {\Lean{IsCVal}\;V_1 \quad \Lean{IsCVal}\;V_2}
+  {\langle \await\;(V_1 \seqc V_2), \ket{\psi} \rangle \longrightarrow_c \langle (V_1 \otimes V_2), \ket{\psi} \rangle}
+
+\inferrule[C-AssocL]
+  {\Lean{IsCVal}\;V_1, V_2, V_3}
+  {\langle \assocL\;((V_1 \seqc V_2) \seqc V_3), \ket{\psi} \rangle \longrightarrow_c \langle (V_1 \seqc (V_2 \seqc V_3)), \ket{\psi} \rangle}
+
+\inferrule[C-AssocR]
+  {\Lean{IsCVal}\;V_1, V_2, V_3}
+  {\langle \assocR\;(V_1 \seqc (V_2 \seqc V_3)), \ket{\psi} \rangle \longrightarrow_c \langle ((V_1 \seqc V_2) \seqc V_3), \ket{\psi} \rangle}
+
+\inferrule[C-Interch]
+  {\Lean{IsCVal}\;V_1, V_2, V_3, V_4}
+  {\langle \interch\;((V_1 \seqc V_2) \otimes (V_3 \seqc V_4)), \ket{\psi} \rangle \longrightarrow_c \langle ((V_1 \otimes V_3) \seqc (V_2 \otimes V_4)), \ket{\psi} \rangle}
+
+\inferrule[C-LetSeqQif]
+  {K_1 \neq x_0}
+  {\langle \letseq{x}{y}{(\qif\;q\;\ifthen\;M_1\;\ifelse\;M_0)}{K_1}{K_2}, \ket{\psi} \rangle \\
+   \longrightarrow_c
+   \langle \letseq{x'}{y}{(\qif\;q\;\ifthen\;K_1[M_1/0]\;\ifelse\;K_1[M_0/0])}{x'}{K_2}, \ket{\psi} \rangle}
+
+\inferrule[C-SinkLift]
+  {F \in \Lean{UnaryFrame} \text{ (extrudable slot)}}
+  {\langle F[(\zeta \coloneqq q);\;M], \ket{\psi} \rangle \longrightarrow_c \langle (\zeta \coloneqq q);\;F[M], \ket{\psi} \rangle}
+
+\inferrule[C-SinkSwap]
+  {\zeta_2 < \zeta_1}
+  {\langle (\zeta_1 \coloneqq q_1);\;(\zeta_2 \coloneqq q_2);\;M, \ket{\psi} \rangle \longrightarrow_c
+   \langle (\zeta_2 \coloneqq q_2);\;(\zeta_1 \coloneqq q_1);\;M, \ket{\psi} \rangle}
+
+\inferrule[C-Gate]
+  {\Lean{cWireTuple?}\;V = \mathsf{some}\;\vec{q} \quad |\vec{q}| = k \\ \vec{q}\text{ distinct} \quad \mathrm{dom}(c) \cap \vec{q} = \emptyset}
+  {\langle \gateop(k, \gamma)\;V, \ket{\psi} \rangle \longrightarrow_c \langle V, \bigl(C_c \sem{\gamma}_{\vec{q}}\bigr)\ket{\psi} \rangle}
+
+\inferrule[C-QifMerge]
+  {M_1 = (\vec{\zeta} \coloneqq \vec{a}_1);\;G_1 \quad M_0 = (\vec{\zeta} \coloneqq \vec{a}_0);\;G_0 \quad \vec{\zeta}\text{ strictly sorted} \\
+   \Lean{sameGroundShape}(G_1, G_0) \quad \vec{w}_i = \vec{a}_i \mathbin{+\!+} \mathrm{wires}(G_i) \quad \vec{w}_0\text{ distinct} \quad \vec{w}_1 \equiv \vec{w}_0 \\
+   q \notin \vec{w}_0 \quad \mathrm{dom}(c) \cap \vec{w}_0 = \emptyset \quad \sigma : \vec{w}_1 \mapsto \vec{w}_0}
+  {\langle \qif\;q\;\ifthen\;M_1\;\ifelse\;M_0, \ket{\psi} \rangle \longrightarrow_c
+   \langle (\vec{\zeta} \coloneqq \vec{a}_0);\;(G_0 \seqc q),\; \bigl(C_{c,\, q=1}\lceil \sigma \rceil\bigr)\ket{\psi} \rangle}
+\end{mathpar}
+\end{opbox}
+\caption{Controlled small-step reduction rules (\Lean{CtrlStep} / \Lean{LocalCtrlStep}) in \Lean{QifProof/OpSem/ControlledTerm.lean}.}
+\label{fig:ctrl-sos}
+\end{figure}
+
+\subsection{Worked Trace: The Higher-Order Quantum SWITCH}
+
+Consider the dilated quantum SWITCH \Lean{switchCTerm} over $N = 8$ qubits (wire $0$ for control $c$, wire $1$ for target $x$, and environment wires $2\dots 7$) and $S = 6$ physical sinks ($\zeta_0 \dots \zeta_5$):
+\begin{align*}
+  \mathsf{Dz}_{\mathrm{dil}}(\alpha_0, \alpha_1, \alpha_2;\,\zeta_0, \zeta_1, \zeta_2) &\;:=\;
+    \lambda u.\,\letpair{d}{k}{\await\;\bigl(\qif\;(\letpair{v}{e}{\mathrm{CX}(u \otimes \alpha_0)}{(\zeta_0 \coloneqq e);\;v}) \\
+    &\qquad\qquad\quad \ifthen\;(\zeta_1 \coloneqq \alpha_1);\;\alpha_2\;\ifelse\;(\zeta_1 \coloneqq \alpha_2);\;X\alpha_1\bigr)}{(\zeta_2 \coloneqq k);\;d}, \\
+  \mathsf{Dx}_{\mathrm{dil}}(\alpha_3, \alpha_4, \alpha_5;\,\zeta_3, \zeta_4, \zeta_5) &\;:=\;
+    \lambda u.\;H\,\bigl(\mathsf{Dz}_{\mathrm{dil}}(\alpha_3, \alpha_4, \alpha_5;\,\zeta_3, \zeta_4, \zeta_5)\,(H\,u)\bigr), \\
+  \mathsf{switchCTerm} &\;:=\;
+    \letin{f}{\mathsf{Dz}_{\mathrm{dil}}(2,3,4;\,0,1,2)}{\letin{g}{\mathsf{Dx}_{\mathrm{dil}}(5,6,7;\,3,4,5)}{}} \\
+    &\qquad \await\;\bigl(\letseq{h}{r}{\qif\;0\;\ifthen\;(\lambda y.\,g(f\,y))\;\ifelse\;(\lambda y.\,f(g\,y))}{h\,1}{r}\bigr).
+\end{align*}
+Starting from initial state $\ket{\psi_0} = \ket{c} \otimes \ket{x} \otimes \ket{1}^{\otimes 6}$ on wires $0\dots 7$, \Lean{CtrlStep} executes as follows:
+\begin{enumerate}
+\item Two \Rule{C-App$\beta$} steps substitute $f := \mathsf{Dz}_{\mathrm{dil}}(2,3,4;\,0,1,2)$ and $g := \mathsf{Dx}_{\mathrm{dil}}(5,6,7;\,3,4,5)$.
+\item Inside $\await\;[\cdot]$, rule \Rule{C-LetSeqQif} pushes $K_1 = (x_0\;1)$ into both arms of $\qif\;0$:
+  \[
+    \await\;\bigl(\letseq{x'}{r}{\qif\;0\;\ifthen\;(\lambda y.\,g(f\,y))\,1\;\ifelse\;(\lambda y.\,f(g\,y))\,1}{x'}{r}\bigr).
+  \]
+\item Under the controlled context $\E_{(0,1)}[\cdot]$, the $\ifthen$-branch reduces $(\lambda y.\,g(f\,y))\,1 \longrightarrow_{(0,1)} g(f\,1)$.
+  Inside $f\,1$, \Rule{C-Gate} fires $C_{0=1}\mathrm{CX}_{1,2}$, $\zeta_0 \coloneqq 2$ is extruded out of the $\qif$ condition by \Rule{C-SinkLift}, the inner $\qif\;1$ runs $C_{0=1,1=0}X_3$ on its $\ifelse$-arm, and \Rule{C-QifMerge} merges the two arms on wire $1$ with $C_{0=1,1=1}\mathrm{SWAP}_{3,4}$ into $(\zeta_1 \coloneqq 4);\;(3 \seqc 1)$.
+  Rules \Rule{C-Await}, \Rule{C-LetPair}, and \Rule{C-SinkSwap} yield $(\zeta_0 \coloneqq 2);\;(\zeta_1 \coloneqq 4);\;(\zeta_2 \coloneqq 1);\;3$.
+  Applying $g$ to wire $3$ under control $(0,1)$ executes $H_3$, the second dephaser on $(5,6,7)$, and $H_6$, reducing the entire $\ifthen$-branch to the sorted ground value form
+  \[
+    M_1 = (\zeta_0 \coloneqq 2);\;(\zeta_1 \coloneqq 4);\;(\zeta_2 \coloneqq 1);\;(\zeta_3 \coloneqq 5);\;(\zeta_4 \coloneqq 7);\;(\zeta_5 \coloneqq 3);\;6.
+  \]
+\item Symmetrically, under $\E_{(0,0)}[\cdot]$, the $\ifelse$-branch applies $g$ to $1$ and then $f$ to $6$, reducing to
+  \[
+    M_0 = (\zeta_0 \coloneqq 2);\;(\zeta_1 \coloneqq 4);\;(\zeta_2 \coloneqq 6);\;(\zeta_3 \coloneqq 5);\;(\zeta_4 \coloneqq 7);\;(\zeta_5 \coloneqq 1);\;3.
+  \]
+\item Now \Rule{C-QifMerge} matches $M_1$ and $M_0$ at $\qif\;0$: both have sinks $\zeta_0\dots\zeta_5$, wire tuples $\vec{w}_1 = [2,4,1,5,7,3,6]$ and $\vec{w}_0 = [2,4,6,5,7,1,3]$ are permutations of each other disjoint from $\{0\}$, so it applies the controlled $3$-cycle $C_{0=1}\lceil\sigma\rceil$ sending $(6,1,3) \mapsto (1,3,6)$ and collapses $\qif\;0$ to $(\zeta_0 \coloneqq 2);\;(\zeta_1 \coloneqq 4);\;(\zeta_2 \coloneqq 6);\;(\zeta_3 \coloneqq 5);\;(\zeta_4 \coloneqq 7);\;(\zeta_5 \coloneqq 1);\;(3 \seqc 0)$.
+\item Sinks extrude past $\letseq{x'}{r}{\cdot}{x'}{r}$ and $\await\;[\cdot]$, and \Rule{C-LetSeq} followed by \Rule{C-Await} reach the irreducible normal value form
+  \[
+    (\zeta_0 \coloneqq 2);\;(\zeta_1 \coloneqq 4);\;(\zeta_2 \coloneqq 6);\;(\zeta_3 \coloneqq 5);\;(\zeta_4 \coloneqq 7);\;(\zeta_5 \coloneqq 1);\;(3 \otimes 0).
+  \]
+\end{enumerate}
+
+\subsection{Soundness and Compiler Agreement Theorems}
+
+In \Lean{QifProof/OpSem/ControlledTerm.lean}, every closed term $M$ with type $A$ has an ideal amplitude tensor $\sem{M}_A([], x, s, \beta) \in K$ (\Lean{semTerm}), and configuration denotation is $\sem{\langle M, \ket{\psi} \rangle}_A(s, \beta) = \sum_{x \in \{0,1\}^N} \sem{M}_A([], x, s, \beta)\,\psi_x$ (\Lean{semConfig}).
+
+\begin{theorem}[Typing Preservation and Soundness]
+\label{thm:ctrl-sound}
+(\Lean{ctrlStep\_preserves\_typing}, \Lean{ctrlStep\_sound}, \Lean{ctrlStar\_sound}) If $\emptyset; \Delta; \Omega \vdash M : A$ with $\Delta$ duplicate-free and $\langle M, \ket{\psi} \rangle \longrightarrow^\ast \langle M', \ket{\psi'} \rangle$, then $\emptyset; \Delta; \Omega \vdash M' : A$ and for every sink basis $s \in \{0,1\}^S$ and port assignment $\beta : \mathsf{Asn}(A)$,
+\[
+  \sem{\langle M, \ket{\psi} \rangle}_A(s, \beta) \;=\; \sem{\langle M', \ket{\psi'} \rangle}_A(s, \beta).
+\]
+\end{theorem}
+
+\begin{theorem}[SWITCH Normalization and Compiler Agreement]
+\label{thm:ctrl-switch}
+The deterministic sparse reducer \Lean{stepCtrlTerm?} is sound with respect to \Lean{CtrlStep}.
+On all four basis inputs for \Lean{switchCTerm}, \Lean{runCtrlTerm 300} terminates in an irreducible ground value form whose extracted Choi matrix equals \Lean{Examples.switchChoi}, yields $P(+) = 3/4$ on input $\ket{+}\otimes\ket{0}$, and agrees identically with both the unsimplified and simplified \Lean{compileQ} pipelines.
+\textup{(\Lean{stepCtrlTerm?\_sound}, \Lean{runCtrlTerm\_star}, \Lean{switchOpSem\_reaches\_nf}, \Lean{switchOpSem\_choi\_eq}, \Lean{switchOpSem\_plus\_eq}, \Lean{switchOpSem\_agrees\_with\_compileQ})}
+\end{theorem}
+
+% ============================================================================
+\section{First-Order Side-Output CEK Machine}
+\label{sec:cek-machine}
+% ============================================================================
+
+To compile open higher-order $\lambda_{\mathrm{qif}}$ terms into flat, forward-only circuits without closure ancillas or gate inversion, every type $A$ is assigned positive port count $a^+$ and negative port count $a^-$ (\Lean{Ty.pos}, \Lean{Ty.neg}):
+\[
+\begin{aligned}
+  \ITy^\pm &= 0, & \BoolTy^+ &= 1,\; \BoolTy^- = 0, & (\qregTy\;k)^+ &= k,\; (\qregTy\;k)^- = 0, \\
+  (A \otimes B)^\pm &= A^\pm + B^\pm, & (A \seqc B)^\pm &= A^\pm + B^\pm, \\
+  (A \lolli B)^+ &= A^- + B^+, & (A \lolli B)^- &= A^+ + B^-.
+\end{aligned}
+\]
+The \emph{signed width} is $w(A) = a^+ - a^-$.
+Curried functions can have negative signed width—for instance, $w(Q \lolli (Q \lolli Q)) = -1$—and unrestricted $\expose : (X \lolli (A \seqc F)) \lolli ((X \lolli A) \seqc F)$ ($F$ first-order) exposes $F$'s wires while leaving $X \lolli A$ with unresolved inputs.
+Consequently, machine values $\Vty_A(n, e)$ and plans $\Tty_A(n, e)$ (\Lean{Val}, \Lean{Plan}) carry both $n$ physical input wires and $e$ explicit \emph{side outputs} owed to the surrounding context, maintaining the width invariant $n - e = w(A)$, equivalently $n + a^- = a^+ + e$.
+
+While \Lean{Qif/Machine/Stack.lean} runs continuation-passing programs \Lean{Prog} over a host-closure stack \Lean{Stack : Type 1}, \Lean{Qif/Machine/CEK.lean} completely defunctionalizes all continuations into a first-order (\texttt{Type 0}) CEK abstract machine.
+Prior to machine execution, the preparation pass \Lean{Term.prep} eliminates every zero-extension injection $\mathsf{inj}\;k\;K$ by threading $p = w(A) - w(\Gamma)$ zero-initialized $\QTy$-variables $\vec{z}$ (\Lean{t.zctx}), yielding an injection-free balanced derivation ($w(\Gamma \mathbin{+\!+} \vec{z}) = w(A)$).
+
+\subsection{Machine Data, Commands, and First-Order Frames}
+
+\begin{figure}[htbp]
+\begin{opbox}
+\[
+\begin{array}{@{}llrl@{}}
+  \textit{Forward IR} & P, D & \BNF &
+    \mathsf{id}_k \sor \gateop_g \sor \mathsf{swap}_{a,b} \sor P_1 \mathbin{;} P_2 \sor P_1 \parallel P_2 \sor \mathsf{ctrl}(D_0, D_1) \\[4pt]
+  \textit{Machine Value} & v \in \Vty_A(n,e) & \BNF &
+    \mathsf{unit} \sor \mathsf{bitw} \sor \mathsf{wire}_k \sor \langle v_1, v_2 \rangle \sor \langle L \mid R \rangle \sor \mathsf{lam}(t, \rho) \\
+    & & \sor & \mathsf{prim}(g) \sor \mathsf{castv}(a, b) \sor \mathsf{exposed}_{h_F}(f) \sor \mathsf{formal}_{A,B} \\[4pt]
+  \textit{Plan} & T \in \Tty_A(n,e) & \BNF &
+    \mathsf{ret}(v) \sor \mathsf{pre}(P, T) \sor \mathsf{post}(T, P) \sor \mathsf{keep}_k(T) \sor \mathsf{case}(T_0, T_1) \\[4pt]
+  \textit{Client} & \kappa \in \Kcl_{A \to B}(d,f) & \BNF &
+    \mathsf{appArg}(g) \sor \mathsf{appFun}(T_x) \sor \mathsf{pairL}(U) \sor \mathsf{pairR}(v) \\
+    & & \sor & \mathsf{letUnit}(N, \rho) \sor \mathsf{letPair}(N, \rho) \sor \mathsf{letSeq}(\kappa, \eta) \\
+    & & \sor & \await_{h_A} \sor \expose_{h_F} \sor \assocL \sor \assocR \sor \interch \sor \mathsf{mux}(T_0, T_1) \\[4pt]
+  \textit{Command} & c & \BNF &
+    \mathsf{eval}(t, \rho) \sor \mathsf{ap}(f, v) \sor \mathsf{bind}(T, \kappa) \\
+    & & \sor & \mathsf{invoke}(\kappa, v) \sor \mathsf{split}(T) \sor \mathsf{read}(T) \\[4pt]
+  \textit{Answer Kind} & \alpha, \beta & \BNF &
+    \mathsf{plan}(A, n, e) \sor \mathsf{split}(A, B, n, e) \sor \mathsf{circ}(k) \\[4pt]
+  \textit{Stack \& State} & K & \BNF &
+    \epsilon \sor \mathsf{f} :: K \quad (\mathsf{f} \in \Lean{CEKFrame}\;\alpha\;\beta,\; 58\text{ frames}) \\
+    & s \in \Lean{CEKState}\;w & \BNF &
+    \langle c \mid K \rangle \sor \mathsf{ret}(a) \mid K
+\end{array}
+\]
+\end{opbox}
+\caption{Syntax of side-output values (\Lean{Val}), plans (\Lean{Plan}), forward circuits (\Lean{Circ}), clients (\Lean{Client}), commands (\Lean{Cmd}), answer kinds (\Lean{AnsKind}), and CEK states (\Lean{CEKState}) in \Lean{Qif/Machine/\{Data,Circ,Rules,CEK\}.lean}.}
+\label{fig:cek-grammar}
+\end{figure}
+
+Figure~\ref{fig:cek-grammar} summarizes the data and control grammar of the CEK machine.
+For any sequence plan $T : \Tty_{A \seqc B}(n, e)$, the middle width between $A$ and $B$ is $m = \Lean{mid}\;A\;n = n + A^- - A^+ \ge 0$ (\Lean{Plan.seqOk}).
+Free variables of an open derivation are instantiated by $\mathsf{quote}_A \in \Vty_A(a^+, a^-)$ (\Lean{Val.quote}), where $\mathsf{quote}_{A \lolli B} = \mathsf{formal}_{A,B}$ converts negative ports into ordinary side outputs.
+Context splitting $\mathsf{Env.split}\;s\;\rho$ and exchange $\mathsf{Env.exch}\;E\;\rho$ compute pure input/side-output wire permutations $(\pi_i, \pi_o)$ stored in first-order records \Lean{SplitR} and \Lean{ExchR}, wrapped around sub-plans by $x.\Lean{wrap}(T) = \mathsf{pre}(x.\pi_i, \mathsf{post}(T, x.\pi_o))$.
+At the root, $\Lean{cekInit}\;t = \langle \mathsf{eval}(t^{\mathsf{prep}}, \Lean{Env.quote}(\Gamma \mathbin{+\!+} \vec{z})) \mid [\Lean{rootRead}] \rangle$, and halting occurs exclusively at $\mathsf{ret}(D) \mid \epsilon$ with $D : \Lean{Circ}(\Lean{normWidth}\;t)$.
+
+\subsection{Small-Step CEK Transition Relation}
+
+The small-step transition relation $\longrightarrow_{\mathrm{CEK}}$ (\Lean{CEKStep}) comprises 118 inductive rules: 18 for $\mathsf{eval}$, 5 for $\mathsf{ap}$, 5 for $\mathsf{bind}$, 13 for $\mathsf{invoke}$, 5 for $\mathsf{split}$, 14 for $\mathsf{read}$, and 58 return-frame transitions matching each \Lean{CEKFrame} constructor.
+Figures~\ref{fig:cek-rules-eval} and~\ref{fig:cek-rules-split} display the core command-dispatch and continuation-frame transitions across all six command families (omitting repetitive structural sub-cases of $\mathsf{eval}$ and $\mathsf{read}$ that follow the same pattern as application and pairing).
+
+Notice how the structural rules handle the three subtle points of $\lambda_{\mathrm{qif}}$ normalization:
+\begin{itemize}
+\item \textbf{Plan splitting (\Rule{CEK-SplitRet}, \Rule{CEK-SplitCase}):} $\mathsf{split}(T)$ decomposes any plan $T : \Tty_{A \seqc B}(n, e)$ into $(L, R) \in \Tty_A(n, m) \times \Tty_B(m, e)$. Across $\mathsf{case}(T_0, T_1)$, both branches have identical input width $n$ and therefore split at the exact same middle width $m$; the control qubit is forwarded from the last side output of $\mathsf{case}(L_0, L_1)$ into the last input of $\mathsf{case}(R_0, R_1)$.
+\item \textbf{Unrestricted $\expose$ (\Rule{CEK-InvokeExpose}, \Rule{CEK-ApExposed}):} Evaluating $\expose(t)$ invokes $\expose_{h_F}$ on $f \in \Vty_{X \lolli (A \seqc F)}(n, e')$ and immediately returns $\mathsf{ret}(\mathsf{ret}(\mathsf{exposeVal}(h_F, f))) \mid K$, moving $F^+$ into the closure's side outputs. When $\mathsf{exposed}_{h_F}(f)$ is later applied to $v$, \Rule{CEK-ApExposed} applies $f$ to $v$, splits the resulting $\Tty_{A \seqc F}$ plan into $(L, R)$, reads the first-order stage $R$ into a forward circuit $D$, and attaches $D$ after $L$ via \Lean{exposeApply}.
+\item \textbf{First-order readback (\Rule{CEK-ReadArrow}, \Rule{CEK-ReadCase}):} $\mathsf{read}(T)$ compiles any plan $T : \Tty_A(n, e)$ into a forward circuit $D : \Lean{Circ}(n + A^-)$ wiring $n + A^- \to A^+ + e$. For arrows $f : \Vty_{A \lolli B}(n, e)$, it applies $f$ to $\mathsf{quote}_A$, reads the resulting $B$-plan, and routes boundary wires via \Lean{arrowRead}. For $\mathsf{case}(T_0, T_1)$, it reads both arms and emits $\mathsf{ctrl}(D_0, D_1)$ after swapping the control qubit into position.
+\end{itemize}
+
+\begin{figure}[htbp]
+\begin{opbox}
+\begin{mathpar}
+\inferrule[CEK-EvalVar]
+  { }
+  {\langle \mathsf{eval}(x_0, [v]) \mid K \rangle \longrightarrow_{\mathrm{CEK}} \mathsf{ret}(\mathsf{ret}(v)) \mid K}
+
+\inferrule[CEK-EvalApp]
+  {x = \mathsf{Env.split}\;s\;\rho}
+  {\langle \mathsf{eval}(f\,a, \rho) \mid K \rangle \longrightarrow_{\mathrm{CEK}}
+   \langle \mathsf{eval}(f, x.\rho_1) \mid \mathsf{appEvalArg}(x, a) :: K \rangle}
+
+\inferrule[CEK-RetAppArg]
+  { }
+  {\mathsf{ret}(T_f) \mid \mathsf{appEvalArg}(x, a) :: K \longrightarrow_{\mathrm{CEK}}
+   \langle \mathsf{eval}(a, x.\rho_2) \mid \mathsf{appBind}(x, T_f) :: K \rangle}
+
+\inferrule[CEK-RetAppBind]
+  { }
+  {\mathsf{ret}(T_a) \mid \mathsf{appBind}(x, T_f) :: K \longrightarrow_{\mathrm{CEK}}
+   \langle \mathsf{bind}(T_f, \mathsf{appFun}(T_a)) \mid \mathsf{wrapPlan}(x) :: K \rangle}
+
+\inferrule[CEK-ApLam]
+  { }
+  {\langle \mathsf{ap}(\mathsf{lam}(t, \rho), v) \mid K \rangle \longrightarrow_{\mathrm{CEK}}
+   \langle \mathsf{eval}(t, v :: \rho) \mid K \rangle}
+
+\inferrule[CEK-ApPrim]
+  { }
+  {\langle \mathsf{ap}(\mathsf{prim}(g), v) \mid K \rangle \longrightarrow_{\mathrm{CEK}}
+   \langle \mathsf{read}(\mathsf{ret}(v)) \mid \mathsf{apGate}(g, v) :: K \rangle}
+
+\inferrule[CEK-ApExposed]
+  { }
+  {\langle \mathsf{ap}(\mathsf{exposed}_{h_F}(f), v) \mid K \rangle \longrightarrow_{\mathrm{CEK}}
+   \langle \mathsf{ap}(f, v) \mid \mathsf{apExposedSplit}(h_F, f, v) :: K \rangle}
+
+\inferrule[CEK-BindRet]
+  { }
+  {\langle \mathsf{bind}(\mathsf{ret}(v), \kappa) \mid K \rangle \longrightarrow_{\mathrm{CEK}}
+   \langle \mathsf{invoke}(\kappa, v) \mid K \rangle}
+
+\inferrule[CEK-BindCase]
+  { }
+  {\langle \mathsf{bind}(\mathsf{case}(T_0, T_1), \kappa) \mid K \rangle \longrightarrow_{\mathrm{CEK}}
+   \langle \mathsf{bind}(T_0, \kappa) \mid \mathsf{bindCaseL}(T_1, \kappa) :: K \rangle}
+\end{mathpar}
+\end{opbox}
+\caption{First-order CEK machine rules for $\mathsf{eval}$, $\mathsf{ap}$, and $\mathsf{bind}$ (\Lean{CEKStep}) in \Lean{Qif/Machine/CEK.lean}.}
+\label{fig:cek-rules-eval}
+\end{figure}
+
+\begin{figure}[htbp]
+\begin{opbox}
+\begin{mathpar}
+\inferrule[CEK-InvokeLetSeq]
+  { }
+  {\langle \mathsf{invoke}(\mathsf{letSeq}(\kappa, \eta), \langle L \mid R \rangle) \mid K \rangle \longrightarrow_{\mathrm{CEK}}
+   \langle \mathsf{bind}(L, \kappa) \mid \mathsf{letSeqInvokeR}(R, \eta) :: K \rangle}
+
+\inferrule[CEK-InvokeAwait]
+  { }
+  {\langle \mathsf{invoke}(\await_{h_A}, \langle L \mid R \rangle) \mid K \rangle \longrightarrow_{\mathrm{CEK}}
+   \langle \mathsf{read}(L) \mid \mathsf{awaitBindPair}(h_A, L, R) :: K \rangle}
+
+\inferrule[CEK-InvokeExpose]
+  { }
+  {\langle \mathsf{invoke}(\expose_{h_F}, v) \mid K \rangle \longrightarrow_{\mathrm{CEK}}
+   \mathsf{ret}(\mathsf{ret}(\mathsf{exposeVal}(h_F, v))) \mid K}
+
+\inferrule[CEK-InvokeAssocL]
+  { }
+  {\langle \mathsf{invoke}(\assocL, \langle P \mid T \rangle) \mid K \rangle \longrightarrow_{\mathrm{CEK}}
+   \langle \mathsf{split}(P) \mid \mathsf{assocLSplit}(T) :: K \rangle}
+
+\inferrule[CEK-InvokeAssocR]
+  { }
+  {\langle \mathsf{invoke}(\assocR, \langle L \mid P \rangle) \mid K \rangle \longrightarrow_{\mathrm{CEK}}
+   \langle \mathsf{split}(P) \mid \mathsf{assocRSplit}(L) :: K \rangle}
+
+\inferrule[CEK-SplitRet]
+  { }
+  {\langle \mathsf{split}(\mathsf{ret}(\langle L \mid R \rangle)) \mid K \rangle \longrightarrow_{\mathrm{CEK}}
+   \mathsf{ret}(L, R) \mid K}
+
+\inferrule[CEK-SplitCase]
+  { }
+  {\langle \mathsf{split}(\mathsf{case}(T_0, T_1)) \mid K \rangle \longrightarrow_{\mathrm{CEK}}
+   \langle \mathsf{split}(T_0) \mid \mathsf{splitCaseL}(T_1) :: K \rangle}
+
+\inferrule[CEK-RetSplitCaseR]
+  { }
+  {\mathsf{ret}(L_1, R_1) \mid \mathsf{splitCaseR}(L_0, R_0) :: K \longrightarrow_{\mathrm{CEK}}
+   \mathsf{ret}\bigl(\mathsf{case}(L_0, L_1),\; \mathsf{case}(R_0, R_1)\bigr) \mid K}
+
+\inferrule[CEK-ReadArrow]
+  {f \in \{\mathsf{lam}(t,\rho),\,\mathsf{prim}(g),\,\mathsf{castv},\,\mathsf{exposed},\,\mathsf{formal}\}}
+  {\langle \mathsf{read}(\mathsf{ret}(f)) \mid K \rangle \longrightarrow_{\mathrm{CEK}}
+   \langle \mathsf{ap}(f, \mathsf{quote}_A) \mid \mathsf{readArrowRead}(f) :: K \rangle}
+
+\inferrule[CEK-ReadCase]
+  { }
+  {\langle \mathsf{read}(\mathsf{case}(T_0, T_1)) \mid K \rangle \longrightarrow_{\mathrm{CEK}}
+   \langle \mathsf{read}(T_0) \mid \mathsf{readCaseR}(T_1) :: K \rangle}
+
+\inferrule[CEK-RetRootRead]
+  { }
+  {\mathsf{ret}(T) \mid \mathsf{rootRead} :: K \longrightarrow_{\mathrm{CEK}}
+   \langle \mathsf{read}(T) \mid K \rangle}
+\end{mathpar}
+\end{opbox}
+\caption{First-order CEK machine rules for $\mathsf{invoke}$, $\mathsf{split}$, $\mathsf{read}$, and root return (\Lean{CEKStep}) in \Lean{Qif/Machine/CEK.lean}.}
+\label{fig:cek-rules-split}
+\end{figure}
+
+\subsection{Determinism, Progress, and Exact Agreement}
+
+The following theorems are verified in \Lean{QifProof/Machine/CEK.lean}, bridging the first-order CEK machine to the logical-relation termination proof (\Lean{normalize\_runs} in \Lean{QifProof/Machine/Good.lean}) and semantic preservation (\Lean{compileQ\_denote} in \Lean{QifProof/Machine/Root.lean}).
+
+\begin{theorem}[Determinism and Progress]
+\label{thm:cek-progress}
+For all states $s, s' \in \Lean{CEKState}\;w$, $s.\Lean{step} = \mathsf{some}\;s' \iff s \longrightarrow_{\mathrm{CEK}} s'$.
+Consequently, every CEK state has at most one successor under $\longrightarrow_{\mathrm{CEK}}$, and every state $s$ is either final ($s = \mathsf{ret}(D) \mid \epsilon$) or takes a unique small step $s \longrightarrow_{\mathrm{CEK}} s'$.
+\textup{(\Lean{step\_eq\_some\_iff}, \Lean{cekStep\_deterministic}, \Lean{cek\_progress})}
+\end{theorem}
+
+\begin{theorem}[Termination and Exact Semantic Agreement]
+\label{thm:cek-agree}
+For every pure derivation $t : \Lean{Term}\;\Lean{.q}\;\Gamma\;A$, there exists a step bound $N \in \mathbb{N}$ such that for every $\text{fuel} \ge N$, \Lean{cekCompileQ fuel t} succeeds with a compiled circuit $c : \Lean{Compiled}\;\Gamma\;A$ that is syntactically equal to the output of \Lean{compileQ fuel' t} (for any succeeding budget $\text{fuel}'$) and denotes $\sem{t}_Q$ under any gate interpretation \Lean{[GateInterp K]}:
+\[
+  \sem{c.\Lean{circ}}(y, x \otimes 0^{\otimes c.z}) \;=\; \sem{t}_Q(y, x).
+\]
+\textup{(\Lean{cmd\_runs\_to\_cek}, \Lean{cek\_reaches\_normalize}, \Lean{cek\_terminates\_and\_agrees})}
+\end{theorem}
+
+% ============================================================================
+\section{Syntactic Online SWAP-Clock Transition System}
+\label{sec:while-clock}
+% ============================================================================
+
+Executing a measured $\whileop$ loop under coherent quantum control requires two mechanisms:
+(1)~compiling each loop body once into a finite template with opaque call slots (\Lean{WProgram} in \Lean{Qif/While/Template.lean}), and
+(2)~executing round-by-round sweeps over a lazily extended instruction list \Lean{ClockList} (\Lean{Qif/While/Clock.lean}) using a one-hot position register $(p_0, p_1, \dots, p_J)$ without uncomputing finished loop steps.
+The syntactic online SWAP-clock semantics (\Lean{Qif/OpSem/WhileClock.lean}, \Lean{QifProof/OpSem/WhileClock.lean}) formalizes this execution model directly over \Lean{WProgram} and \Lean{ClockList}.
+
+\subsection{Templates, Logical Addresses, and Syntactic Wait Sites}
+
+Given a C-mode program containing $\whileop$ loops, \Lean{Term.renum} numbers outermost loops in preorder; in particular, a loop bound by $\letin{f}{\whileop(x.\,S)}{\dots}$ receives a single slot ID even when $f$ is used in both branches of a $\qif$.
+Each loop $\whileop(x : X.\,S)$ compiles via the finite compiler and flat lowering into a template \Lean{TCode} implementing
+\[
+  \lambda x.\;\letpair{b}{y}{S[x]}{\cif\;b\;\ifthen\;\mathsf{next}(y)\;\ifelse\;y},
+\]
+where $\mathsf{next}$ is slot $0$, nested loops are child slots $1 \dots m$, and a final permutation (\Lean{homeFixup}) returns the state register $X^\sharp$ to its initial local qubit offsets.
+
+During lazy unfolding, \Lean{ClockList} separates two notions of identity:
+\begin{itemize}
+\item \textbf{Logical call address} $a \in \mathsf{List}\;\mathbb{N}$: the path of slot numbers from the root (e.g., $[1]$, $[1, 0]$). Distinct occurrences of the same $\mathsf{let}$-bound loop in two $\qif$ branches share the \emph{same} address $a$ and therefore write measurement records into the \emph{same} environment block \Lean{Block} allocated for $a$ at depth $|a|$.
+\item \textbf{Syntactic wait site} $j \in \{1, \dots, L.\Lean{nSites}\}$: each syntactic call occurrence in $L.\Lean{instrs}$ owns a distinct position bit $p_j$ in the one-hot register $(p_0, p_1, \dots, p_{L.\Lean{nSites}})$, where $p_0 = 1$ means \emph{running} and $p_j = 1$ means \emph{waiting at site $j$}.
+\end{itemize}
+
+\begin{figure}[htbp]
+\begin{opbox}
+\[
+\begin{array}{llrl}
+  \textit{Frontier} & f & \BNF & \langle a, \mathsf{tpl}, \vec{d} \rangle
+    \qquad (a \in \mathsf{List}\;\mathbb{N},\; \mathsf{tpl} \in \mathbb{N},\; \vec{d} \in \mathsf{List}\;\mathbb{N}) \\[4pt]
+  \textit{Clock Instr.} & \iota & \BNF &
+    \gateop(G^g) \sor \mathsf{wait}_j^g\{f?\} \qquad (j \ge 1,\; f? \in \mathsf{Option}\;\Lean{Frontier}) \\[4pt]
+  \textit{Clock List} & L & \BNF &
+    \langle \vec{\iota},\; n_Q,\; n_{\mathrm{sites}},\; \vec{B},\; d \rangle \\[4pt]
+  \textit{Phase} & \phi & \BNF &
+    \mathsf{scan}(pc, \rho) \sor \mathsf{test}(\rho) \sor \mathsf{extend}(\rho_0)
+    \qquad (pc \in \mathsf{List}\;\Lean{CInstr}) \\[4pt]
+  \textit{Step Label} & \ell & \BNF &
+    \det \sor \meas(\mathsf{true}) \sor \meas(\mathsf{false}) \\[4pt]
+  \textit{Configuration} & \mathcal{S} & \BNF &
+    \langle r, L, \phi \rangle \sor \mathsf{done}(\rho_{\mathrm{out}})
+    \qquad (\rho \in \mathcal{M}(\Lean{layoutPorts}\;L))
+\end{array}
+\]
+\end{opbox}
+\caption{Syntax of clock instructions (\Lean{CInstr}), frontiers (\Lean{Frontier}), clock lists (\Lean{ClockList}), phases (\Lean{OnlinePhase}), and configurations (\Lean{OnlineConfig}) in \Lean{Qif/While/Clock.lean} and \Lean{QifProof/OpSem/WhileClock.lean}.}
+\label{fig:clk-grammar}
+\end{figure}
+
+Figure~\ref{fig:clk-grammar} specifies the clock state space.
+The port list of $L$ is $\Lean{layoutPorts}\;L = \Lean{posPorts}\;L.\Lean{nSites} \mathbin{+\!+} \Lean{qubits}\;L.\Lean{nQ}$, consisting of the $L.\Lean{nSites}+1$ position bits $p_0, \dots, p_{L.\Lean{nSites}}$ followed by $L.\Lean{nQ}$ data and environment qubits.
+The initial configuration on input density matrix $\rho_0$ is
+\[
+  \Lean{onlineInit}\;K\;W\;\rho_0 \;=\; \bigl\langle 0,\; L_0,\; \mathsf{scan}(L_0.\Lean{instrs},\; \ketbra{10\dots 0}{10\dots 0} \otimes \rho_0) \bigr\rangle,
+  \qquad L_0 = \Lean{initial}\;W.
+\]
+
+\subsection{Small-Step Rules and the Wait Recurrence}
+
+Figure~\ref{fig:clk-rules} defines the six transition rules of \Lean{OnlineStep}:
+\begin{itemize}
+\item \Rule{Clk-Gate}: Executes a data gate $G^g$ controlled on $p_0 = 1 \land g$, where the transition operator is $\Lean{onlineGateMat}\;K\;L\;G^g = \Lean{ctrlRun}(\Lean{flatGateMat}\;L.\Lean{nQ}\;G^g)$, leaving every waiting sector ($p_j = 1$) untouched.
+\item \Rule{Clk-Wait}: Executes $\mathrm{SWAP}(p_0, p_j)$ controlled on guard $g$ \emph{alone} (\Lean{onlineWaitMat} $= \Lean{waitGate}\;j\;g$). Notice that $p_0 = 1$ is \emph{not} part of the control: an incoming running amplitude ($p_0 = 1, g$) moves to $p_j$, while an amplitude waiting at $p_j$ from the previous round (with $g$ still holding) moves back to $p_0$.
+\item \Rule{Clk-ScanEnd}: Transitions to end-of-round measurement once $pc$ is exhausted.
+\item \Rule{Clk-TestHalt} and \Rule{Clk-TestCont}: Perform a single-qubit projective measurement on $p_0$ alone:
+  \begin{itemize}
+  \item Outcome $\mathsf{true}$ ($p_0 = 1$) projects onto \Lean{runningMat}, traces out all position bits and environment qubits beyond $W.\Lean{root}.n_Q$ (\Lean{haltExtract}), and halts with $\mathsf{done}(\rho_{\mathrm{out}})$.
+  \item Outcome $\mathsf{false}$ ($p_0 = 0$) projects onto \Lean{pendingMat} (\Lean{contProject}), preserving all waiting superpositions intact.
+  \end{itemize}
+\item \Rule{Clk-Extend}: Applies $L' = \Lean{extend}\;W\;L$, rewriting every frontier $\mathsf{wait}_j^g\{a\} \mapsto \mathsf{wait}_j^g \cdot \mathsf{guard}_g(\mathsf{body}(a))$ in place without altering existing sites, allocating one shared environment block per distinct frontier address $a$, and embedding $\rho_0$ via \Lean{embedFresh} (padding fresh position bits with $\ket{0}$, fresh $\alpha$ qubits with $\ket{1}$, and fresh $z$ qubits with $\ket{0}$).
+\end{itemize}
+
+\begin{figure}[htbp]
+\begin{opbox}
+\begin{mathpar}
+\inferrule[Clk-Gate]
+  {U = \Lean{onlineGateMat}\;K\;L\;G^g}
+  {\langle r, L, \mathsf{scan}(\gateop(G^g) :: pc,\; \rho) \rangle \xrightarrow{\det}
+   \langle r, L, \mathsf{scan}(pc,\; U \rho U^\dagger) \rangle}
+
+\inferrule[Clk-Wait]
+  {1 \le j \le L.\Lean{nSites} \quad W_j^g = \Lean{onlineWaitMat}\;K\;L\;j\;g}
+  {\langle r, L, \mathsf{scan}(\mathsf{wait}_j^g\{f?\} :: pc,\; \rho) \rangle \xrightarrow{\det}
+   \langle r, L, \mathsf{scan}(pc,\; W_j^g \rho (W_j^g)^\dagger) \rangle}
+
+\inferrule[Clk-ScanEnd]
+  { }
+  {\langle r, L, \mathsf{scan}([],\; \rho) \rangle \xrightarrow{\det}
+   \langle r, L, \mathsf{test}(\rho) \rangle}
+
+\inferrule[Clk-TestHalt]
+  {W.\Lean{root}.n_Q \le L.\Lean{nQ}}
+  {\langle r, L, \mathsf{test}(\rho) \rangle \xrightarrow{\meas(\mathsf{true})}
+   \mathsf{done}\bigl(\Lean{haltExtract}\;W\;L\;\rho\bigr)}
+
+\inferrule[Clk-TestCont]
+  { }
+  {\langle r, L, \mathsf{test}(\rho) \rangle \xrightarrow{\meas(\mathsf{false})}
+   \langle r, L, \mathsf{extend}\bigl(\Lean{contProject}\;L\;\rho\bigr) \rangle}
+
+\inferrule[Clk-Extend]
+  {L' = \Lean{extend}\;W\;L \quad \rho' = \Lean{embedFresh}\;W\;L\;\rho_0}
+  {\langle r, L, \mathsf{extend}(\rho_0) \rangle \xrightarrow{\det}
+   \langle r + 1, L', \mathsf{scan}(L'.\Lean{instrs},\; \rho') \rangle}
+\end{mathpar}
+\end{opbox}
+\caption{Small-step rules for the syntactic online SWAP-clock (\Lean{OnlineStep}) in \Lean{QifProof/OpSem/WhileClock.lean}.}
+\label{fig:clk-rules}
+\end{figure}
+
+Tracking the running amplitude ($p_0 = 1$) across a single wait site $\mathsf{wait}_j^g$ under guard projector $P_g$ yields the linear delay recurrence verified in \Lean{ClockInstr.swapClock\_recurrence}:
+\[
+  a_{\mathrm{out}}(r) \;=\; (I - P_g)\,a_{\mathrm{in}}(r) + P_g\,a_{\mathrm{in}}(r - 1)
+  \qquad (r \ge 0,\; a_{\mathrm{in}}(-1) = 0),
+\]
+so in a formal generating variable $z$, each wait $\mathsf{wait}_j^g$ acts by the transfer polynomial $(I - P_g) + z\,P_g$, and the round-$r$ returned amplitude equals the $z^r$-coefficient of the composite transfer polynomial $U_L(z)$ (\Lean{roundReturned\_eq\_transferPoly}).
+
+\subsection{Worked Trace: Coherent $\whileop$ Quantum SWITCH}
+
+Consider \Lean{examples/while\_switch.qif}, where a fair-coin loop $F : \QTy \lolli \QTy$ applies $X$ and continues on $\ttbit$ or exits on $\ffbit$, and $\mathsf{main}$ places $F$ in a SWITCH with $Z$ via
+\[
+  \letin{f}{F}{\lambda(c \otimes x).\,\await\;\bigl(\letseq{h}{r}{\qif\;c\;\ifthen\;(\lambda y.\,f(Z\,y))\;\ifelse\;(\lambda y.\,Z(f\,y))}{h\,x}{r}\bigr)}:
+\]
+\begin{enumerate}
+\item Compiling produces a root with 2 data qubits ($q_0 = c$, $q_1 = x$) and 1 loop template (4 $\alpha$ inputs, 8 gates, 1 recursive slot).
+  The initial list $L_0$ has 4 instructions:
+  \[
+    L_0 \;=\; \bigl[\,\mathsf{wait}_1^{\neg q_0}\{[1]\},\;\; \neg q_0 \cdot Z(q_1),\;\; q_0 \cdot Z(q_1),\;\; \mathsf{wait}_2^{q_0}\{[1]\}\,\bigr].
+  \]
+  Notice that $\mathsf{wait}_1^{\neg q_0}$ and $\mathsf{wait}_2^{q_0}$ carry distinct wait sites $p_1, p_2$ but the \emph{same} logical call address $[1]$.
+\item Starting on $\ket{p_0 = 1} \otimes \ket{+}_{q_0} \otimes \ket{0}_{q_1}$, round $0$ scans $L_0$:
+  the $q_0 = 0$ component parks at $p_1$ via $\mathsf{wait}_1^{\neg q_0}$ (skipping $\neg q_0 \cdot Z(q_1)$ since $p_0 = 0$), while the $q_0 = 1$ component executes $Z(q_1)$ and parks at $p_2$ via $\mathsf{wait}_2^{q_0}$.
+\item At $\mathsf{test}(\rho)$ of round $0$, $p_0 = 0$ with certainty ($\Tr(\rho_{\mathrm{halt}}) = 0$). By \Rule{Clk-TestCont} and \Rule{Clk-Extend}, \Lean{extend} allocates \emph{one} shared 4-qubit environment block $q_{2\dots 5}$ for address $[1]$ and unfolds both frontiers into $L_1$ (20 instructions, wait sites $p_1 \dots p_4$).
+\item In round $1$, $\mathsf{wait}_1^{\neg q_0}$ resumes the $q_0 = 0$ amplitude into $p_0 = 1$ to run one step of $F$ on $q_{2\dots 5}$ and exit-or-park at $p_3$; then $\mathsf{wait}_2^{q_0}$ resumes the $q_0 = 1$ amplitude into $p_0 = 1$ to run $F$ on the \emph{same} $q_{2\dots 5}$ and exit-or-park at $p_4$.
+  When round $k \ge 1$ halts after $k - 1$ $X$-flips, the two orders differ by $Z X^{k-1}$ versus $X^{k-1} Z = (-1)^{k-1} Z X^{k-1}$, contributing weight $2^{-k}$ to $P(+)$ for odd $k$ and $0$ for even $k$.
+  Through round $8$ (kernel-checked in \Lean{QifProof/Test/While.lean}), the halting mass is $255/256$ and $P(+ \land \text{halted} \le 8) = \frac{1}{2} + \frac{1}{8} + \frac{1}{32} + \frac{1}{128} = \frac{85}{128}$, giving $P(+ \mid \text{halted} \le 8) = 2/3$ exactly (converging to $2/3$).
+  Measuring which wait site is occupied after round $0$ (\texttt{--measure-sites}) collapses the $p_1/p_2$ superposition and reduces $P(+ \mid \text{halted} \le 8)$ to $1/2$.
+\end{enumerate}
+
+\subsection{Progress, Reachability, and Least-Fixpoint Adequacy}
+
+Let $\mathsf{WF}(\mathcal{S})$ (\Lean{OnlineConfig.WF}) assert that $W.\Lean{root}.n_Q \le L.\Lean{nQ}$, all wait sites in $L.\Lean{instrs}$ and $pc$ are in $[1, L.\Lean{nSites}]$ and pairwise distinct, and $\rho$ lies in the one-hot position subspace (\Lean{InOneHotMat}).
+
+\begin{theorem}[Determinism, Invariant Preservation, and Round Termination]
+\label{thm:clk-round}
+The initial configuration \Lean{onlineInit} satisfies $\mathsf{WF}$, every fixed-label \Lean{OnlineStep} is deterministic, every step preserves $\mathsf{WF}$, and from any $\langle r, L, \mathsf{scan}(pc, \rho) \rangle$ with in-range sites, $\longrightarrow_{\det}^{|pc| + 1}$ reaches $\langle r, L, \mathsf{test}(\Lean{applyOnlineList}\;K\;L\;pc\;\rho) \rangle$.
+\textup{(\Lean{onlineInit\_wf}, \Lean{online\_deterministic}, \Lean{onlineStep\_preserves\_wf}, \Lean{online\_round\_reaches\_test})}
+\end{theorem}
+
+\begin{theorem}[Unconditional Syntactic Progress]
+\label{thm:clk-progress}
+The end-of-round $p_0$ measurement satisfies $P_{\mathrm{halt}}^\dagger P_{\mathrm{halt}} + P_{\mathrm{cont}}^\dagger P_{\mathrm{cont}} = I$.
+Every well-formed non-$\mathsf{done}$ configuration $\mathcal{S}$ either takes a unique deterministic transition preserving $\mathsf{WF}$, or is $\langle r, L, \mathsf{test}(\rho) \rangle$, from which \Rule{Clk-TestHalt} and \Rule{Clk-TestCont} both apply, satisfy $\Tr(\rho_{\mathrm{halt}}) + \Tr(\rho_{\mathrm{cont}}) = \Tr(\rho)$ (even when $\Tr(\rho_{\mathrm{halt}}) = 0$), and \Rule{Clk-TestCont} followed by \Rule{Clk-Extend} yields a well-formed round-$(r+1)$ configuration.
+Consequently, for every $r \in \mathbb{N}$, continuing runs reach the syntactic unfolding $\Lean{unfold}\;W\;r$.
+\textup{(\Lean{measurement\_completeness}, \Lean{online\_progress}, \Lean{online\_unfold\_reachable})}
+\end{theorem}
+
+\begin{theorem}[Marked Dilation and Least-Fixpoint Adequacy]
+\label{thm:clk-adequacy}
+The cumulative returned channel extracted from \Lean{unfold W n} agrees with the marked-dilation transfer polynomial (\Lean{marked\_dilation\_channel}), and for constant-step first-order loop chains, the cumulative operational return over rounds $0\dots n$ equals the graded partial sum $\Lean{Graded.returnLe}\;(\Lean{gConst}\;B_0)\;(\Lean{gConst}\;D_0)\;(n+1)$, whose limit is the unique graded fixpoint and is upper-bounded in the Löwner PSD order over $\mathbb{Q}(\zeta_8)$ by every positive monotone pre-fixpoint $F$ satisfying $B_0(\sigma) + F(D_0(\sigma)) \le_L F(\sigma)$.
+\textup{(\Lean{unfoldToClockInstrs\_marked\_dilation}, \Lean{returnLe\_eq\_gradedSum}, \Lean{returnInf\_leastFixpoint})}
+\end{theorem}
+
+% ============================================================================
+\section{Lean 4 Formalization and Axiom Audit}
+\label{sec:audit}
+% ============================================================================
+
+Every definition, inference rule, and theorem in Sections~\ref{sec:qc-sos}--\ref{sec:while-clock} is formalized without \texttt{sorry}, custom axioms, or \Lean{native\_decide} (\Lean{Lean.ofReduceBool}).
+The audit module \Lean{QifProof/Audit.lean} executes \texttt{\#print axioms} under \texttt{\#guard\_msgs} on every theorem listed in Table~\ref{tab:crossref}, verifying at \texttt{lake build} time that every proof depends exclusively on Lean's three standard axioms (\texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound}) or a subset thereof.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\begin{tabular}{@{} >{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{7.1cm} >{\raggedright\arraybackslash}p{6.2cm} @{}}
+\toprule
+\textbf{System / Topic} & \textbf{Formal Result / Concept} & \textbf{Lean Module \& Identifier} \\
+\midrule
+Source QC SOS (\S\ref{sec:qc-sos})
+  & Syntax, \Lean{IsVal}, \Lean{EvalCtx}, \Lean{HasType} & \Lean{Qif/OpSem/QuantumClassical.lean} \\
+  & \Lean{QCStep}, \Lean{qc\_subject\_reduction} & \Lean{QifProof/OpSem/QuantumClassical.lean} \\
+  & \Lean{qc\_decompose\_exists}, \Lean{qc\_decompose\_unique} & \Lean{QifProof/OpSem/QuantumClassical.lean} \\
+  & \Lean{qcStep\_deterministic}, \Lean{qc\_progress} & \Lean{QifProof/OpSem/QuantumClassical.lean} \\
+  & \Lean{qc\_graded\_adequacy}, \Lean{qc\_online\_clock\_adequacy} & \Lean{QifProof/OpSem/QuantumClassical.lean} \\
+\midrule
+Controlled SOS (\S\ref{sec:ctrl-sos})
+  & \Lean{CTerm}, \Lean{IsCVal}, \Lean{CtrlCtx}, \Lean{HasCType} & \Lean{Qif/OpSem/ControlledTerm.lean} \\
+  & \Lean{LocalCtrlStep}, \Lean{CtrlStep}, \Lean{ctrlStep\_preserves\_typing} & \Lean{QifProof/OpSem/ControlledTerm.lean} \\
+  & \Lean{ctrlStep\_sound}, \Lean{ctrlStar\_sound} & \Lean{QifProof/OpSem/ControlledTerm.lean} \\
+  & \Lean{stepCtrlTerm?\_sound}, \Lean{runCtrlTerm\_star} & \Lean{QifProof/OpSem/ControlledTerm.lean} \\
+  & \Lean{switchOpSem\_reaches\_nf}, \Lean{switchOpSem\_choi\_eq} & \Lean{QifProof/OpSem/ControlledTerm.lean} \\
+  & \Lean{switchOpSem\_plus\_eq}, \Lean{switchOpSem\_agrees\_with\_compileQ} & \Lean{QifProof/OpSem/ControlledTerm.lean} \\
+\midrule
+First-Order CEK (\S\ref{sec:cek-machine})
+  & \Lean{Val}, \Lean{Plan}, \Lean{Cmd}, \Lean{Env.quote} & \Lean{Qif/Machine/\{Data,Rules\}.lean} \\
+  & \Lean{CEKFrame}, \Lean{CEKStack}, \Lean{CEKState}, \Lean{CEKStep} & \Lean{Qif/Machine/CEK.lean} \\
+  & \Lean{step\_eq\_some\_iff}, \Lean{cekStep\_deterministic}, \Lean{cek\_progress} & \Lean{QifProof/Machine/CEK.lean} \\
+  & \Lean{cmd\_runs\_to\_cek}, \Lean{cek\_reaches\_normalize}, \Lean{cek\_terminates\_and\_agrees} & \Lean{QifProof/Machine/CEK.lean} \\
+\midrule
+Online SWAP-Clock (\S\ref{sec:while-clock})
+  & \Lean{WProgram}, \Lean{ClockList}, \Lean{CInstr}, \Lean{Clock.extend} & \Lean{Qif/While/\{Template,Clock\}.lean} \\
+  & \Lean{OnlineStepLabel}, \Lean{ClockSimConfig} & \Lean{Qif/OpSem/WhileClock.lean} \\
+  & \Lean{OnlineStep}, \Lean{onlineInit\_wf}, \Lean{online\_deterministic} & \Lean{QifProof/OpSem/WhileClock.lean} \\
+  & \Lean{onlineStep\_preserves\_wf}, \Lean{online\_round\_reaches\_test} & \Lean{QifProof/OpSem/WhileClock.lean} \\
+  & \Lean{online\_progress}, \Lean{online\_unfold\_reachable} & \Lean{QifProof/OpSem/WhileClock.lean} \\
+  & \Lean{swapClock\_recurrence}, \Lean{roundReturned\_eq\_transferPoly} & \Lean{QifProof/While/Clock.lean} \\
+  & \Lean{measurement\_completeness}, \Lean{returnLe\_eq\_gradedSum}, \newline \Lean{returnInf\_leastFixpoint} & \Lean{QifProof/While/Progress.lean}, \newline \Lean{QifProof/While/Adequacy.lean} \\
+  & \Lean{unfoldToClockInstrs\_marked\_dilation}, \Lean{compileWhile\_root\_pipeline} & \Lean{QifProof/While/Bridge.lean} \\
+\midrule
+Axiom Audit
+  & Trusted-base verification via \Lean{\#guard\_msgs} & \Lean{QifProof/Audit.lean} \\
+\bottomrule
+\end{tabular}
+\caption{Cross-reference between the four operational semantics in this document and their audited Lean~4 modules and theorem identifiers.}
+\label{tab:crossref}
+\end{table}
+
+\begin{thebibliography}{9}
+\bibitem{PlotkinSOS}
+G.~D.~Plotkin.
+\newblock A structural approach to operational semantics.
+\newblock \emph{Journal of Logic and Algebraic Programming}, 60--61:17--139, 2004 (originally Technical Report DAIMI FN-19, Aarhus University, 1981).
+
+\bibitem{SelingerValiron2006}
+P.~Selinger and B.~Valiron.
+\newblock A lambda calculus for quantum computation with classical control.
+\newblock \emph{Mathematical Structures in Computer Science}, 16(3):527--552, 2006.
+
+\bibitem{SelingerValiron2008}
+P.~Selinger and B.~Valiron.
+\newblock On a fully abstract model for a quantum linear functional language.
+\newblock \emph{Electronic Notes in Theoretical Computer Science}, 210:123--137, 2008.
+
+\bibitem{HirataTsukadaQif}
+K.~Hirata and T.~Tsukada.
+\newblock Higher-order coherent quantum control ($\lambda_{\mathrm{qif}}$).
+\newblock Preprint \href{https://arxiv.org/abs/2607.15926}{arXiv:2607.15926}, 2026.
+
+\bibitem{FelleisenCEK}
+M.~Felleisen and D.~P.~Friedman.
+\newblock Control operators, the {SECD}-machine, and the $\lambda$-calculus.
+\newblock In \emph{Formal Description of Programming Concepts III}, pages 193--217. North-Holland, 1986.
+\end{thebibliography}
+
+\end{document}

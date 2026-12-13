@@ -4,7 +4,7 @@
 
 You can write programs that bind measuring channels or unbounded loops, place them into a coherent superposition of execution orders (the quantum SWITCH), apply the resulting supermap to a target state, and release the control qubit afterward. Qif compiles such programs down to flat, forward-only qubit circuits and OpenQASM—never inverting a gate, never allocating closure ancillas, and never uncomputing finished loop iterations. Every main theorem in the formal development is machine-checked in Lean 4 with zero `sorry`, zero custom axioms, and zero `native_decide`.
 
-**Documentation:** [User & Developer Manual (English)](docs/manual.md) · [User & Developer Manual (Japanese)](docs/manual.ja.md) · [Architecture Plan](docs/architecture-plan.md) · [Design Note](docs/qcqc-qif-design.md)
+**Documentation:** [User & Developer Manual (English)](docs/manual.md) · [User & Developer Manual (Japanese)](docs/manual.ja.md) · [Operational Semantics Paper (PDF)](docs/operational-semantics.pdf) · [LaTeX](docs/operational-semantics.tex) · [Architecture Plan](docs/architecture-plan.md) · [Design Note](docs/qcqc-qif-design.md)
 
 **Research notes**
 
@@ -104,7 +104,8 @@ qifc [--dialect new|qcqc|lics] [--no-simplify] [--budget N]
 | --- | --- |
 | `Qif/Syntax.lean`, `Qif/Dilate.lean`, `Qif/Simplify.lean` | Intrinsically typed Q/C AST, syntactic dilation, optional $\beta$/`mux` simplifier |
 | `Qif/Frontend/` | Total, kernel-friendly lexer, recursive-descent parser, and bidirectional linear elaborator |
-| `Qif/Machine/` | Preparation pass (`Prep`), side-output values/plans (`Data`), forward IR (`Circ`), 6 rules (`Rules`), deterministic stack machine (`Stack`) |
+| `Qif/Machine/` | Preparation pass (`Prep`), side-output values/plans (`Data`), forward IR (`Circ`), 6 rules (`Rules`), deterministic stack machine (`Stack`), first-order (`Type 0`) CEK machine (`CEK`) |
+| `Qif/OpSem/` | Source quantum-classical SOS (`QuantumClassical`), coherent controlled-context SOS (`ControlledTerm`), syntactic online SWAP-clock (`WhileClock`) |
 | `Qif/Circuit/` | Forward gate alphabet (`Gate`), structured circuits (`Basic`, `Ports`, `Route`), flat lowering (`Lower`) |
 | `Qif/While/` | Loop slot numbering & templates (`Template`), lazy unfolding & SWAP clock (`Clock`), exact sparse simulator (`Sim`), OpenQASM/diagram emitters (`Emit`) |
 | `Qif/{Qasm,Viz,Sim,Simulate,Channel,Compiler,ParamNames}.lean` | Pipeline driver, OpenQASM 2/3 & ASCII/SVG backends, exact $\mathbb{Q}(\zeta_8)$ simulator & Choi extractor |
@@ -122,7 +123,8 @@ Every main theorem and kernel-checked benchmark is audited in [`QifProof/Audit.l
 
 | Area | Key Verified Results | Module |
 | --- | --- | --- |
-| **Finite Machine** | Every rule satisfies its witness-tensor spec (`Cmd.sound`); total termination (`compileQ_total`), fuel independence (`compileQ_unique`), semantics preservation for arbitrary `[GateInterp K]` (`compileQ_sem`, `compileQ_denote`), and gate provenance / dagger-freeness (`compileQ_gates`, `pipeline_gates`) | [`QifProof/Machine/Root.lean`](QifProof/Machine/Root.lean), [`DaggerFree.lean`](QifProof/Machine/DaggerFree.lean) |
+| **Finite Machine & CEK** | Every rule satisfies its witness-tensor spec (`Cmd.sound`); total termination (`compileQ_total`), fuel independence (`compileQ_unique`), semantics preservation for arbitrary `[GateInterp K]` (`compileQ_sem`, `compileQ_denote`), first-order CEK determinism, progress, and exact agreement (`cekStep_deterministic`, `cek_progress`, `cek_terminates_and_agrees`), and gate provenance / dagger-freeness (`compileQ_gates`, `pipeline_gates`) | [`QifProof/Machine/Root.lean`](QifProof/Machine/Root.lean), [`CEK.lean`](QifProof/Machine/CEK.lean), [`DaggerFree.lean`](QifProof/Machine/DaggerFree.lean) |
+| **Operational Semantics** | Source quantum-classical SOS safety, unique decomposition, progress, and graded/clock adequacy (`qc_subject_reduction`, `qc_decompose_unique`, `qc_progress`, `qc_graded_adequacy`, `qc_online_clock_adequacy`); coherent controlled-context SOS typing preservation, soundness, and SWITCH agreement (`ctrlStep_preserves_typing`, `ctrlStep_sound`, `ctrlStar_sound`, `switchOpSem_agrees_with_compileQ`); syntactic online SWAP-clock determinism, progress, and unfolding reachability (`online_deterministic`, `online_progress`, `online_unfold_reachable`) | [`QifProof/OpSem/QuantumClassical.lean`](QifProof/OpSem/QuantumClassical.lean), [`ControlledTerm.lean`](QifProof/OpSem/ControlledTerm.lean), [`WhileClock.lean`](QifProof/OpSem/WhileClock.lean) |
 | **C-Mode & Lowering** | Syntactic dilation matches CPM semantics (`cpm_eq_dilate`); simplification preserves semantics (`sem_simplify`); flat lowering succeeds and preserves amplitudes (`Compiled.lower_ok`, `pipeline_lower_adequate`) | [`QifProof/Semantics/Adequacy.lean`](QifProof/Semantics/Adequacy.lean), [`Circuit/Lower.lean`](QifProof/Circuit/Lower.lean) |
 | **Exact Simulator** | Sparse $\mathbb{Q}(\zeta_8)$ simulator agrees step-for-step with matrix denotation (`Sim.run_spec`, `Sim.apply_eq_denote`) | [`QifProof/Sim.lean`](QifProof/Sim.lean) |
 | **Graded `while` Semantics** | Well-founded fixpoint $W(u) = u B(u) + u W(u) D(u)$ and uniqueness (`whileLoop_fixpoint`, `whileLoop_unique`), trace telescoping (`telescoping_eq`, `telescoping_le`) | [`QifProof/While/GradedLoop.lean`](QifProof/While/GradedLoop.lean) |
